@@ -1,0 +1,20 @@
+---
+description: 
+globs: 
+alwaysApply: true
+---
+PROJECT: Paper2Meeting - Automatic Academic Meeting Presentation Generator
+CORE OBJECTIVE: Transform scientific papers (PDF/Word/LaTeX) into comprehensive meeting presentation materials (slides, posters, webpages, videos, audio)
+
+ARCHITECTURE PRINCIPLES:
+1. Input: Support PDF/Word documents and LaTeX sources (prioritize LaTeX for better results)
+2. Processing Pipeline: PDF parsing → OCR extraction (figures/tables/references) → AI analysis → Content generation
+3. Output Generation: LaTeX-beamer slides → Poster → Script generation → TTS audio → Video compilation
+4. Modular Design: Each component (parser, extractor, generator, compiler) should be independent and reusable
+
+IMPLEMENTATION GUIDELINES:
+- Follow the existing project structure (src/parsers, src/extractors, src/generators, etc.)
+- Prioritize LaTeX-based workflows for academic quality
+- Ensure each feature is documented in docs/ after implementation
+- Generate test scripts but provide manual testing instructions
+- Focus on academic presentation standards and best practices
