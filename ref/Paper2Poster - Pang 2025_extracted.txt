@@ -1,0 +1,768 @@
+=== 第 1 页 ===
+5202
+yaM
+72
+]VC.sc[
+1v79412.5052:viXra
+Paper2Poster: Towards Multimodal Poster
+Automation from Scientific Papers
+1WeiPang∗,2KevinQinghongLin∗(cid:0),1XiangruJian∗,1XiHe(cid:0),3PhilipTorr
+1UniversityofWaterloo 2NationalUniversityofSingapore 3UniversityofOxford
+ProjectPage: https://paper2poster.github.io
+Abstract
+Academicpostergenerationisacrucialyetchallengingtaskinscientificcommu-
+nication,requiringthecompressionoflong-contextinterleaveddocumentsintoa
+single,visuallycoherentpage. Toaddressthischallenge,weintroducethefirst
+benchmarkandmetricsuiteforpostergeneration,whichpairsrecentconference
+papers with author-designed posters and evaluates outputs on (i) Visual Qual-
+ity—semanticalignmentwithhumanposters,(ii)TextualCoherence—language
+fluency, (iii)HolisticAssessment—sixfine-grainedaestheticandinformational
+criteria scored by a VLM-as-judge, and notably (iv) PaperQuiz—the poster’s
+abilitytoconveycorepapercontentasmeasuredbyVLMsansweringgenerated
+quizzes. Buildingonthisbenchmark,weproposePosterAgent,atop-down,visual-
+in-the-loopmulti-agentpipeline: the(a)Parserdistillsthepaperintoastructured
+asset library; the (b) Planner aligns text–visual pairs into a binary-tree layout
+thatpreservesreadingorderandspatialbalance;andthe(c)Painter–Commenter
+looprefineseachpanelbyexecutingrenderingcodeandusingVLMfeedbackto
+eliminateoverflowandensurealignment. Inourcomprehensiveevaluation,wefind
+thatGPT-4ooutputs—thoughvisuallyappealingatfirstglance—oftenexhibitnoisy
+textandpoorPaperQuizscores,andwefindthatreaderengagementistheprimary
+aestheticbottleneck,ashuman-designedpostersrelylargelyonvisualsemanticsto
+conveymeaning.Ourfullyopen-sourcevariants(e.g.,basedontheQwen-2.5series)
+outperformexisting4o-drivenmulti-agentsystemsacrossnearlyallmetrics,while
+using87%fewertokens.Ittransformsa22-pagepaperintoafinalizedyeteditable
+‘.pptx’poster—allforjust$0.005. Thesefindingschartcleardirectionsforthe
+nextgenerationoffullyautomatedposter-generationmodels.Thecodeanddatasets
+areavailableathttps://github.com/Paper2Poster/Paper2Poster.
+1 Introduction
+Academicpostersplayapivotalroleinscientificcommunication,enablingrapiddisseminationofkey
+findingsatconferenceswhereattendeeshaveonlyminutestograspcoreinsightsfromthefullpapers.
+Despitesignificantprogressinautomatedslidegeneration–withsystemssuchasPPTAgent[37]and
+D2S[29]pioneeringtext-to-slidepipelines–postercreation[33,30,3]remainsanunderexplored
+andsubstantiallymorechallengingtask. Unlikeslidedecks,whichdistributecontentacrossmultiple,
+single-messageslides,academicpostersmustcondenseanentirepaperintoasingle,visuallycoherent
+page. Thisrequires(i)handlingamuchlongermulti-modalcontext[24],(ii)tightlyinterleaving
+textandgraphicstoconveycomplexideasataglance[33,3],and(iii)respectingstringentspatial
+constraintstoavoidtextoverfloworlayoutcollapse[10,30]. ThesefactorsmakeVLM-orLLM-only
+approachesinsufficient: withoutexplicitvisualfeedbacklikehumans,itisdifficulttoreasonabout
+spatiallayouts,maintainlogicalflowwithinaconfinedcanvas,ensuringlegibilityandaesthetic.
+Tosystematicallyevaluatepostergeneration,weproposethePaper2PosterBenchmark,thefirst
+benchmarkandmetricsuiteforthisnoveltask. Ourbenchmarkcomprisesrecentconferencepapers
+∗Equalcontribution.(cid:0)Correspondingto:xihe@uwaterloo.ca,kevin.qh.lin@gmail.com
+Preprint.
+
+=== 第 2 页 ===
+How to create poster? How to evaluate poster?
+PosterAgent Paper2Poster
+Paper (20Ktokens) Poster (created by Agent) Poster (created by Author)
+Figure1: Overviewofthiswork. Weaddresstwocorechallengesinscientificpostergeneration:
+Left: Howtocreateaposterfromapaper—weproposePosterAgent(Sec.4),aframeworkthat
+transformslong-contextscientificpapers(20K+tokens)intostructuredvisualposters;andRight:
+Howtoevaluateposterquality—weintroducethePaper2Posterbenchmark(Sec.3),whichenables
+systematiccomparisonbetweenagent-generatedandauthor-designedposters.
+pairedwithauthor-designedposters,alongwithahuman-and-modelevaluationprotocolthatmeasures
+(i)VisualQuality—howwellthegeneratedposteralignsvisuallywiththehuman-designedversion.
+(ii)TextualCoherence—theclarityandfluencyoftheposter’slanguage. (iii)HolisticAssessment
+—theoverallaestheticandinformationalquality,ratedacrosssixfine-graineddimensionsbyVLM
+asJudge. Notably,(iv)PaperQuiz—motivatedbytheposter’sroleasabridgebetweenauthors
+andreaders,thismetricevaluateshoweffectivelytheposteraloneconveyscorepapercontent by
+simulatingdiversereadercomprehensionusingVLMstoanswerquestionsderivedfromthepaper.
+To tackle multimodal context compression in Paper2Poster, we introduce PosterAgent, a multi-
+agent framework that first globally organizes document content and then performs panel-level
+refinements—whileweavingvisualfeedbackintoeverystage. StartingwiththeParser,weingest
+thefullpaperPDFandtransformitintoanassetlibraryofsection-leveltextsummariesandextracted
+figures and tables. Next, the Planner semantically matches each synopsis to its corresponding
+visualassetandgeneratesabinary-treelayout,allocatingpanelsbyestimatedcontentlengthwhile
+preservingreadingorderandspatialbalance. Finally,thePainter–Commenterlooprefineseach
+panel: the Painter distills section-figure pairs into concise bullet points and renders draft panels
+viapython-pptxcode,andtheCommenter—aVLMwithzoom-inreferenceprompts—provides
+targetedfeedbacktocorrecttextoverflowandspatialalignment. Thistop-down,visual-in-the-loop
+designproducesconcise,coherentposterswithoutmanualtuning.
+UsingPaper2Poster, wecomprehensivelyevaluatehuman-designed(oracle)posters, state-of-the-
+artgenerativemodels(e.g.,GPT-4o),andmulti-agentsolutions,revealingseveralkeyinsights: (i)
+GPT-4o’s outputs, though visually appealing at first glance, suffer from noisy or incoherent text,
+yieldinghighperplexityandpoorPaperQuizperformance;(ii)VLM-basedjudgingshowstheprimary
+aestheticbottleneckisEngagementratherthaninformationalcontent,sincehumanpostersconvey
+meaningpredominantlythroughvisualsemantics;(iii)PaperQuizprovesareliablemetric—VLM
+reader scores correlate closely with human evaluations, and more capable VLMs achieve higher
+scores on well-designed posters; and (iv) our Paper2Poster pipeline, built on a fully open-source
+toolbox(e.g.,Qwen-2.5-VL-7B),surpassesexistingGPT-4o–basedmulti-agentapproachesonnearly
+all metrics while consuming 87% fewer tokens. Our findings illuminate pathways for the next
+generationofmodelsandagentsystemsaimedatfullyautomatedpostergeneration.
+2 RelatedWork
+2.1 VisualDesignAutomation
+Recentadvancesinmulti-modallearninghavedrivensignificantprogressinautomatingvisualdesign
+tasks. Thesetaskscommonlyfallintotwobroadcategories: (i)Text-richImageGeneration. Tasks
+suchaspostergeneration[3,17,11,33]havegreatlybenefitedfromdiffusion-basedapproaches[11,
+10,31],whichenablethesynthesisofdetailedvisualsconditionedonnaturallanguagedescriptions.
+However, ensuring the quality and fidelity of embedded textual content via an end-to-end pixel
+generativemodelremainsamajorchallenge,asgeneratedtextatthepixellevelappearsblurryand
+hardtoread. (ii)ComplexVisualLayouts. Taskslikewebsitedesigning[7,27,16,23]orslide
+generation[37,2,8,18,26,29]involveintricatevisualstructuresandrequireintegratingdiverse
+components. To handle such complexity, mainstream approaches [37, 5] often employ agentic
+workflowsthatrelyheavilyoncodegenerationandtoolusagetoassemblecompletevisualoutputs.
+Incontrast, ourPaper2Posteraddressesamoredemandingyethighlypracticalsetting: scientific
+visualdesignbasedonacademicpapers. Thisinvolveslong-context,interleavedmulti-modal,inputs
+andoutputs,posingsubstantialchallengesinbotheffectivenessandcomputationalefficiency.
+2
+
+=== 第 3 页 ===
+2.2 Vision-LanguageAgents
+RecentprogresshasrevealedthepromisingpotentialofLLMsbeyondpurelanguageunderstanding.
+TechniquessuchasReAct[36,35]havedemonstratedthatLLMscanserveasautonomousagents,
+capableofsolvingcomplextasksthroughstep-by-stepreasoninganddynamicinteractionviacoding
+[32,34],APIfunctioncalling[25,15],orUIinterfaceinteraction[13,22,19].Despitetheseadvances,
+general-purposeagentsstillstrugglewithprofessionaltasks[12]astheyrequireserious,accurate
+interactionanddomain-specificknowledge.Onecloselyrelatedapplicationisslideautomation[5,37],
+whereagentstranslatebrieftextualqueriesintoexecutablePythoncode(e.g.,viapython-pptx)
+torenderpresentationslides. However,ourPaper2Postersettingissignificantlymorechallenging:
+insteadofatextprompt,wetakefull-lengthacademicpapersasinputsandgeneratecompact,well-
+structuredpostersasoutput. Thisnoveltaskrequirescarefuldesignofbothevaluationmetricsandan
+effective,practicalautomationworkflow.
+3 Paper2PosterBenchmark
+3.1 TaskDefinition
+Givenascientificpapercomposedofinterleavedtext,figures,andtables,thegoalistoautomatically
+generateasingle-pageacademicposterthatfaithfullyconveysthepaper’scorecontentinavisually
+coherentandspatiallyefficientformat.Thistaskpresentsseveraluniquechallenges:a.Long-Context
+Long-HorizonTask: Scientificpapersspanmultiplepagesandthousandsofwords. Summarizing
+keyinsightswhilepreservingcoherencedemandshierarchicalunderstandingandselectiveabstraction.
+Thecomplexityfurthernecessitateslong-horizonreasoningandmultipleiterativeinteractions,making
+the task especially challenging. b. Interleaved Multimodal Inputs: Papers integrate numerous
+figures, tables, and charts, each semantically linked to the surrounding text. Successful poster
+generation demands the ability to extract, interpret, and align these multimodal elements in a
+contextuallyappropriatemanner. c. Layout-AwareMultimodalOutputs: Unliketasksfocused
+solely on text (e.g., blog) or vision, poster generation requires producing interleaved text–image
+outputswithinaconstrainedspatiallayout. Thisnecessitatesjointreasoningoverlanguage,visual
+content,andlayouttopreventoverflow,imbalance,andlogicalmisalignment.
+3.2 DataCuration
+DataSource. WefocusexclusivelyonAIpapersforthreekeyreasons: (1)theyarerelativelyrecent
+and undergo rigorouspeer review, ensuring highscientific quality; (2)theyoffer diversecontent
+across subfields—such as image-rich computer vision, text-centric NLP, and theory papers with
+numerousequations—providingabroadrangeofinputmodalities. Tosupportthis,weadoptthe
+POSTERSUMdataset[24],whichcontainsalargecollectionofpaper–posterpairsfromrecentAI
+conferencesincludingICML,NeurIPS,andICLR(2022–2024). Wespecificallyusethetestsplitto
+reducetheriskofoverlapwithtrainingdata.
+DiverseSampling. Basedontheinitialcandidateset,weapplytwofilteringcriteriatocuratehigh-
+qualitydata: (1)LengthControl: Wedeliberatelyincludelongerpapers,includingsupplementary
+material, selecting PDFs that exceed 15 pages and extend up to 50 pages. (2) Latest Version:
+We manually retrieve the most recent PDF version for each paper to ensure the dataset reflects
+finalcamera-readysubmissions. Fromthefilteredset,weconstructthefinalPaper2Posterdataset
+consistingof100paper–posterpairs,stratifiedbypublicationyeartoensuretemporalbalance: 33
+pairsfrom2022,33from2023,and34from2024. Tofurtherenhancediversity,wealsostratifyby
+sourcevenue—selecting35papersfromNeurIPS,37fromICML,and28fromICLR,ensuringbroad
+coverageacrosstheseleadingconferences.
+Data Statistics. Overall, Paper2Poster comprises 100 paper-poster pairs spanning 280 distinct
+topicsacrossdomainssuchasComputerVision(19%),NaturalLanguageProcessing(17%),and
+ReinforcementLearning(10%),ensuringcomprehensivecoverageacrosssubfields. Asillustrated
+inFig.2(a-b),theinputpaperscontainanaverageof12155.7wordsacross22.6pages,amounting
+toapproximately20370.3tokens, withanaverageof22.59figuresperpaper. InFig.2(c-d), the
+correspondingauthor-designedpostersincludeanaverageof774.1words(1416.2tokens)and8.7
+figures. Thisreflectsatextualcompressionratioofapproximately14.4×andafigurereductionratio
+ofabout2.6×frompapertoposter.
+3
+
+=== 第 4 页 ===
+(a)Wordcloudoftopics (b)#oftokens (c)#offigures
+Figure 2: Data Statistics of Paper2Poster. (a) Word cloud illustrating the diversity of research
+topics. (b)TextualTokenstatisticsandFigurecountstatisticsforinputpapersvs. postersprovidedby
+authors. Overall,thesestatisticshighlightthatPaper2Posterisamultimodalcontextcompression
+task,requiringeffectiveabstractionofbothtextualandvisualcontent.
+3.3 EvaluationMetrics
+Tosystematicallymeasurethequalityofgeneratedposters,weestablishacomprehensiveevaluation
+frameworkthatcoversfouressentialdimensionsasshowninFig.3(left): (i)visualquality, (ii)
+textualcoherence,(iii)qualityassessmentviaVLM(i.e.,VLM-as-judge),andnotablyourproposed
+(iv)PaperQuizwhichmeasureshoweffectivelytheposterconveysthepaper’scoreknowledge.
+LLM as VLM as Diverse
+PaperQuiz
+Aesthetic Interpretive Examiner Q1: What shared codebook size V is Quiz Readers
+Quality u to s k e e d n a iz c e ro r? ss all scales in the VAR 96👍 Junior student
+VLM as QA Verbatim A: 4096; B: 2048; C: 8192; D: 3072 Better! e.g.,LLaVA-OV
+Information Judge Q2: What is a limitation of the current
+Quality Visual Similarit V y isual Q F u ig a u lit r y e C R o T e h e le e x r v t e u a n a n c l c e e PPL Paper m L u Q e lt t A i p p m a l f e e p o e r c c r h r t . h e o a i i s t c e e s V A h B p C D … a a : : A : : r r C D I R d a R n m w a o e c n q m e e a o n s u t r m o e e o i n r r d ; p t s e o e a s ; s t l c t ? i s e a b u x l l e p t e e p b n w o e s r i y i t t v o h v e n i c d d m u e r 1 a o r B n e g u n e a t n l e tu ra n t i i n o g n . ; Quiz for Q 5 R 8 u e 👎 i a z ders P e S e . r . e g g o n . . f , , i e P o G s r h P s o s i T t r - u - d 4 o e - 3 n M t M
+Figure3: Left: OverviewoftheevaluationframeworkinPaper2Poster. Middle: Weautomatically
+generatemultiple-choicequestionsfromeachpaperusinganLLM(o3),formingtheourPaperQuiz
+evaluation. Right: InPaperQuiz, wesimulatemultiplereaderbyallowingVLMs—representing
+differentexpertiselevels(e.g.,student,professor)—toreadeachgeneratedposterandanswerthe
+quiz. Theposterthatachievesthehighestaveragescoreisconsideredthemosteffectiveinconveying
+thepaper’scontent.
+(i) Visual Quality. The visual presentation of a poster directly impacts reader comprehension
+and engagement. To evaluate visual quality from both global and local perspectives, we employ
+twometrics: (1)Wemeasure“VisualSimilarity”betweenthegeneratedandtheauthor-designed
+postersasground-truthusingCLIPimageembeddings. Thisapproachisfavoredovertraditional
+distribution-basedmetrics(suchasFIDusedinpriorworks[5,37]), asitassessesinstance-level
+semanticconsistency. (2)Wemeasure“FigureRelevance”bycomputingtheaverageCLIPsimilarity
+between figures and their corresponding text sections in the original paper. This metric ensures
+figuresarecontextuallyappropriateandeffectivelyintegrated,assigningzerorelevancetoposters
+lackingvisualcontent. Forbothmetrics,weemployAltCLIP[4]duetoitsrobustnessinhandling
+longersequencesalignment. DetaileddefinitionofbothmetricscanbefoundinAppendixF.1.
+(ii)TextualCoherence. Clearandfluenttextisessentialforposterreadabilityandcomprehension.
+Wethereforequantifytextualcoherencebycomputingthestandard“Perplexity”(PPL)oftheentire
+postertextunderLlama-2-7b-hf. LowerPPLindicatesmorepredictable,coherentlanguage. A
+detaileddefinitionisprovidedinAppendixF.2.
+(iii)HolisticAssessment(VLM-as-Judge). Toevaluateoverallpostereffectivenessinfine-grained
+dimension,wepromptaVLM(e.g.,GPT-4o)asanautomatedjudgebyoutputtingscore(1–5). For
+eachposterimage,themodelassigns6criterion-levelscores: 3under“AestheticScore”—{Element
+Quality,LayoutBalance,Engagement},and3under“InformationScore”—{Clarity,ContentCom-
+pleteness, Logical Flow}. This direct, image-centric evaluation preserves fidelity to both visual
+designandcontent,whilealsocapturinginformativeness. Itprovidesfine-grainedfeedbacktoguide
+futureposterdesign. FullprompttemplatesandscoringprotocolsaredetailedinAppendixF.3.
+4
+
+=== 第 5 页 ===
+Input:Paper Key Value % python code
+section_t = add_textbox(b1,b2,b3,b4)
+poster.save(…)
+Fig1. General
+sample... Rendering
+LLM
+Fig2. Overall
+comparison …
+Introduction T G h P e T a … dvent of O bo v x e ! r f R lo e w du o c u e t c o o f n b te o n u t n . ding •p••…• VeEA K rA f e d ffoR y iac r p c i dme o t e in m a v m ce n p y o c … … …e … •p•• eV EA rf A d ffoia R cr p imd eti e na v m ce ny co … …e …
+Assets
+1. Parser 3. Painter-Commenter In-Context Reference
+PosterAgent 1. Assets
+Zoom-in
+Matching 3. Panel Iteration
+2. Panel
+Layout Gen
+…
+0-th Panel 1-stPanel n-th Panel
+2. Planner
+Output:Poster
+Figure4: IllustrationofthePosterAgentpipeline. Givenaninputpaper,PosterAgentgeneratesa
+structuredacademicposterthroughthreemodules: 1. Parser: Extractskeytextualandvisualassets
+usingacombinationoftoolsandLLM-basedsummarization,resultinginastructuredassetlibrary. 2.
+Planner: Matchesassetsandarrangesthemintocoherentlayouts,iterativelygeneratingpanelswith
+azoom-inoperation. 3. Painter–Commenter: ThePaintergeneratespanel-levelbullet-contentalong
+withexecutablecode,andrendersthevisualoutput,whiletheCommenter—aVLMwithin-context
+reference—providesfeedbacktoensurelayoutcoherenceandpreventcontentoverflow.
+(iv) PaperQuiz. Given the poster’s central role in communicating the content of its source pa-
+per—servingasabridgebetweenauthorsandreaders—wedesignanevaluationprotocolthatsimu-
+latesthiscommunicationscenario. AsshowninFig.3(middle),eachpaperPDFisfirstsubmittedto
+o3asexaminertogenerate100multiple-choicequestionsperpaper: 50verbatimquestions(directly
+answerable from the text, spanning 13 content aspects) and 50 interpretive questions (targeting
+high-levelcomprehensionacross10conceptualdimensions). Next,asillustratedinFig.3(right),
+wepresenteachposterimagetosixVLMs(bothopen-andclosed-source),simulatingarangeof
+readerstandardsfromcasualtoexpert. Thesemodelsthenanswerthequizbasedsolelyontheposter
+content. Bycomparingtheirquizscoresacrossdifferentpostervariants,weidentifywhichposter
+bestconveystheoriginalpapercontent. Giventhataposterisavisualmediumratherthanplain
+textlikeanote,wefurtheradjusttherawQuizscoress ∈[0,100]byincorporatingalength-based
+r
+penalty,resultinginapenalizedscores ∈[0,200]:
+a
+(cid:16) (cid:17)
+s =s 1+ 1 ,
+a r max(1,L/W)
+whereLdenotesthetotaltextlengthoftheposter,andW isthemediantextlengthofhuman-designed
+(ground-truth)posters. Furtherdetailsonmetricdesign,questioncuration,evaluationworkflow,and
+scoringprocedurescanbefoundinAppendixF.4.
+4 PosterAgent
+Overview. IdentifyingthechallengesposedbythePaper2Poster,weformulateitasaproblemof
+multimodal context compression, and introduce PosterAgent, a multi-agent pipeline that adopts
+a “Top-down” design philosophy: it first globally restructures the entire document into concise,
+coherentsections,followedbylocalrefinementsforfine-grained,panel-levelcontrol. Asshownin
+Fig.4. Thepipelineconsistsofthreekeycomponents: 1. Parser: Extractskeytextualandvisual
+contentbytoolsandLLM-basedsummarizationtobuildanassetlibrary. 2. Planner: Alignsassets
+andarrangesthemintocoherentlayouts,generatingpanelsiterativelywithazoom-inmechanism.
+3. Painter–Commenter: ThePainterproducespanel-levelbulletpointsandexecutablecodefor
+rendering,whileaVLMasCommenter—ensureslayoutcoherenceandavoidsoverflow.
+4.1 Parser: globalorganization
+Givenapaper,thefirststepistogloballyorganizetheinformationintoastructuredformattosupport
+subsequentprocessing. ThisishandledbytheParser,whichperformsacoarse-grainedcompression
+5
+
+=== 第 6 页 ===
+byingestingtherawPDFandproducinganassetlibraryacrosstwomodalities: (1)Textassets
+thatcapturethedocumenthierarchylikehumanfirstglancefocusonsectionheading—eachkey
+isasectionheadingandtheassociatedvalueaparagraph-levelsynopsis;(2)Visualassetsbuiltin
+parallel,wherefigureortablecaptionsserveaskeysandtheextractedimagefilesarestoredasvalues.
+WeleverageMARKER[21]andDOCLING[14]toconverteachpageintoMarkdown,whichisthen
+processedbyanLLMtogenerateastructured,JSON-likeoutline.Thistransformationcompressesthe
+rawtextintoacompactassetlibrarythatpreservesessentialsemanticswhilesignificantlyreducing
+size,enablingmoreefficientdownstreamiterationandlayoutgeneration.
+4.2 Planner: localorganization
+WiththevisualandtextassetscollectedbytheParser,thenextstepistoselecttherelevantcontent
+andbeginconstructingtheposter. Ratherthangeneratingtheentireposterinoneshot,weempha-
+sizetheimportanceoflayoutconfigurationandadoptaniterative, section-by-sectioncompletion
+process—mirroringhowhumanstypicallystartwithatemplateandsequentiallyfillineachsection.
+Assetmatching. Thisstepaimstoassociatevisualassetswithcorrespondingtextualcontent—for
+example,matchingateaserimagetotheintroductionparagraph. WeemployanLLMtosemantically
+align each visual asset with its most relevant section from the asset library, resulting in a set of
+(section,figure)pairs.
+Layoutgeneration. Anessentialstepisdeterminingthepanel-levellayout,whichrequiresprecise
+absolutecoordinateswhileaccountingfortherelativeinformativenessofeachsection. Wefound
+thatdirectlypredictingnumericalcoordinatesusinganLLMwasunstable. Therefore,weadoptthe
+binary-treelayoutstrategy[30],whichreliablytranslateshierarchicalconstraintsintopanelbounding
+boxesbyestimatingcontentlength(e.g.,,wordnumber,figuresize),maintainingreadingorder,and
+preservingaspectratio—ensuringeachpostersectioncorrespondstoawell-definedpanel.
+Paneliteration. Oncethepaperlayoutisconfigured,thenextstageistopopulateeachpanelwith
+content. Toensureprecisecontrol,thePlanneriteratesovereachsection’ssynopsisandcondensesit
+intoconcise,hierarchicallystructuredbulletpoints—creatingacompactformatwell-suitedforposter
+panels. Inspiredbyhowhumansdesignposters—initiallyfillingincontentanditerativelyrefining
+itbasedonvisualfeedback—weintroducethePainter-Commenterloop(Sec.4.3),whichmimics
+thisprocesswhilemaintainingvisualclarityandappeal. Afterallpanelsundergothisprocess,the
+finalizedposterisproduced.
+4.3 Painter–Commenter: localrefinement
+Foreachpanel,thePainterconvertsitsassetpairi.e.,(section,figure)intoexecutablecodeinstruc-
+tionsandinvokestheruntimeenvironmenttorenderadraftpanelimage. Particularly,thePainter
+comprisestwomodules:(i)anLLMthatingeststhesectionsynopsisanddistillsitintoaconcisesetof
+bulletpoints,and(ii)adeterministiccodegeneratorthatleveragesthepython-pptxlibrarytogether
+withpredefinedhelperfunctionstogeneratepresentationcode,whichissubsequentlyexecutedand
+renderedintoanimageofthecurrentpanel.
+However,inpractice,asinglepassrarelyproducesaflawlesspanel. Toaddressthis,wepairthe
+PainterwithaCommenter—aVLMthatevaluatesthequalityoftherenderedpanelimage. While
+VLMsarepromising,theyoftenhallucinateinvisualdesigntasks,leadingtounreliablejudgments.To
+mitigatethis,weemployaZoom-instrategythatfocusesattentiononthepanelregion. Additionally,
+weenhancetheCommenterwithanin-contextreferencepromptcontainingtwoexamples: onewith
+severeoverflowandonewithanideallayout. Guidedbythesereferences,theCommenterprovides
+targeted visual feedback—such as “overflow,” “too blank,” or “good to go”—which informs the
+Painter’s next revision. This loop continues until the Commenter signals success or a maximum
+numberofiterationsisreached,ensuringeachpanelisaccurate,readable,andvisuallywell-balanced.
+5 Experiments
+5.1 BaselinesandSettings
+Weevaluatefourcategoriesofbaselines: (i)Oraclemethods,whichserveasupperbounds—“Paper”
+(the original PDF with maximum informativeness) for content fidelity, and “GT Poster” (the
+author-designed poster from Paper2Poster) as the best possible presentation in terms of human
+understanding and layout quality; (ii) End-to-end methods, where GPT-4o directly generates
+posterseitherthroughtext-basedrendering—“4o-HTML”(Markdown-to-HTML)—orimagegenera-
+6
+
+=== 第 7 页 ===
+Vis.quality&Txt.coherence VLM-as-Judge
+Model Aestheticscore↑ Informationscore↑
+Vis.Sim.↑PPL↓ Fig.Rel.↑ Overall↑
+ElementLayoutEngage.Avg.ClarityContentLogicAvg.
+Oraclemethods
+Paper 0.53 4.60 0.22 4.05 3.89 2.80 3.58 4.00 4.68 3.98 4.22 3.90
+GTPoster 1.00 11.26 0.21 4.07 3.90 2.70 3.56 4.09 3.96 3.89 3.98 3.77
+End-to-endmethods
+4o-HTML 0.52 9.86 – 3.53 3.82 2.72 3.36 3.94 3.64 3.47 3.68 3.52
+4o-Image 0.76 77.13 0.21 2.93 3.02 2.75 2.90 1.05 2.04 2.22 1.77 2.33
+Multi-Agentmethods
+OWL-4o 0.54 11.46 – 2.76 3.62 2.56 2.98 3.92 2.89 3.36 3.39 3.19
+PPTAgent-4o 0.50 6.20 0.16 2.49 3.05 2.45 2.66 2.05 1.26 1.38 1.56 2.11
+PosterAgentvariants
+PosterAgent-4o 0.75 8.31 0.24 3.95 3.86 2.93 3.58 4.03 3.96 3.60 3.86 3.72
+PosterAgent-Qwen 0.75 8.81 0.24 3.93 3.67 2.89 3.50 3.95 3.85 3.68 3.83 3.66
+Table1: DetailedevaluationofPaper2Posteracrossfourcategoriesofbaselines,includingVisual
+Quality&TextCoherenceandVLM-as-Judgeforfine-grainedassessments. Oraclemethodstogether
+(Paperorauthor-designedposter)serveasupperboundsintheoryandstrongbaselinesempirically.
+tion—“4o-Image”(postergraphicsproducedviaGPT-4o’swebinterface);(iii)Multi-agentwork-
+flows,whichdecomposethetaskusingspecializedtoolkits—“OWL”[6],ageneral-purposePDF-to-
+HTMLconverter,and“PPTAgent”[37],aPython-pptx-basedslidegenerator,wherecandidateposters
+areselectedviamanualinspection;(iv)PosterAgent,ourproposedapproach—PosterAgent-4o
+usesGPT-4oforbothinternalLLMandVLMcommenter,whilePosterAgent-Qwenisapurely
+open-sourcesolution,employsQwen-2.5-7BfortextgenerationandQwen-2.5-VL-7Bforcommenter.
+5.2 MainResults
+Visual Quality & Text Coherence. In the left part of Tab. 1, we evaluate visual quality
+and textual coherence. Interestingly, while 4o-Image achieves the highest visual similarity,
+it also records the worst perplexity, suggesting that although the generated posters may ap-
+pear visually appealing at first glance, they often contain noisy or incoherent text. As ex-
+pected, the original paper performs best in terms of textual coherence. Notably, the author-
+designed poster (GT) still shows relatively high PPL, indicating that authors often prioritize vi-
+sual appeal and reader engagement by conveying information through visual rather than tex-
+tual means. Our PosterAgent achieves the highest figure relevance compared to PPTAgent,
+primarily due to our visual-semantic-aware asset library
+constructionandassetmatching. Italsorankssecondinvi-
+sualsimilarity,closelyfollowingthehuman-designedposter.
+Aboveresultshighlightthateachmetriccapturesonlyaspe-
+cificaspectofqualityandhasitslimitations. Therefore,we
+turntotheVLM-as-JudgeandPaperQuiznext.
+VLM as Judge Metrics. In the right part of Tab. 1, we
+conductacomprehensiveevaluationusingasuiteofmetrics.
+WefindthatboththePaperandGTPosterachievethehigh-
+estaestheticandinformationscores. Incontrast,4o-Image
+performspoorlyintermsofinformation,aligningwithfind-
+Figure 5: PaperQuiz’s Avg. scores
+ingsfrompreviousPPLstudies.Overall,PosterAgent-4o
+acrossdifferentReaderVLMs(x-axis)
+achievesanaveragescoreof3.72,reachingalevelcompa-
+foreachpostertype(legendlines).Refer
+rabletothatofhuman-designedposters. VariantsofPoster-
+toAppend. Tab. 3forfullmodelnames.
+AgentthatuseGPT-4oasthevisualcommenteroutperform
+thoseusingQwen2.5-VL-7B,highlightingthesuperiorvisualperceptioncapabilitiesof4o,particu-
+larlyinpanelrefinementtaskssuchaspreventingtextoverflow.
+PPTAgentfrequentlyfailstoreplaceplaceholdercontentorfilltemplatesproperly,leadingtomean-
+inglesstextorlargeblankareas,andthusreceiveslowscoresinbothaestheticsandinformativeness.
+7
+
+=== 第 8 页 ===
+RawAccuracy Density-AugmentedScore
+Model Verbatim↑ Interpretive↑
+Overall↑V-Avg↑I-Avg↑Overall↑
+open-sourceclosed-sourceV-Avgopen-sourceclosed-sourceI-Avg
+Oraclemethods
+Paper 51.45 82.95 67.20 48.48 81.61 65.05 66.12 72.69 70.34 71.52
+GTPoster 51.75 58.10 54.93 49.19 77.55 63.37 59.15 103.56 120.00 111.78
+End-to-endmethods
+4o-HTML 52.45 48.00 50.23 50.78 75.14 62.96 56.59 95.72 120.55 108.13
+4o-Image 48.97 30.89 39.93 50.19 70.67 60.43 50.18 79.86 120.86 100.36
+Multi-Agentmethods
+OWL-4o 47.87 31.96 39.92 49.94 74.38 62.16 51.04 78.69 122.91 100.80
+PPTAgent-4o 39.63 11.99 25.81 36.22 37.15 36.68 31.25 51.62 73.37 62.49
+PosterAgentvariants
+PosterAgent-4o 52.95 49.17 51.06 52.29 78.42 65.35 58.21 101.87 130.39 116.13
+PosterAgent-Qwen 51.81 48.79 50.30 52.57 76.66 64.62 57.46 100.35 128.94 114.65
+Table2: PaperQuizEvaluationonPaper2Posterbasedon6differentReaders,includingopen-
+sourceandclosed-sourceVLMs. BothRawAccuracyandDensity-AugmentedScoreareincludedfor
+VerbatimandInterpretivesettings. Oraclemethodstogether(Paperorauthor-designedposter)serve
+asupperboundsempirically.
+Despite not generating images, 4o-HTML yields the highest aesthetic score among baselines, ow-
+ing to its clean and structured layout. Overall, we found that the primary bottleneck in existing
+postergenerationliesinEngagement,whereallvariantsscorebelow3. Incontrast,mostvariants
+achieve good Information scores, likely due to the robust long-context handling capabilities of
+GPT-4o. AllPosterAgentvariants—eventhoseusingQwen2.5-7B—surpassbaselinesininformation
+quality,demonstratingtheeffectivenessofourcontentplanningandgenerationframeworkinmiti-
+gatinglimitationsoflesscapableLLMs. AlthoughPPTAgentisalsopoweredbyGPT-4o,itsrigid
+template-fillingmechanismoftenfailstoproperlypopulatecontent,leadingtopoorperformance.
+PaperQuiz. As shown in Tab. 2, we draw several key observations: (i) Verbatim questions are
+generally more challenging than those assessing broader understanding and interpretation. (ii)
+Without textual brevity penalties, Paper achieves the highest overall score. When the penalty is
+applied,theGT Posterperformsbest. Thishighlightsboththecomprehensivenessofthefullpaper
+andthevalueofconcise,well-designedposters. ItalsoreinforceshowthePaperQuizsetupreflects
+postergenerationasaprocessofeffectivecontextcompression,wherecarefulcondensationrather
+thansheercontentvolumeisrewarded. (iii)GPT-4osuppliesstrongbaseability. Its4o-HTMLvariant
+outperforms OWL-4o, and even its purely visual 4o-Image generation surpasses PPTAgent-4o.
+OurproposedPosterAgentvariantsconsistentlyachievethebestscores. (iv)Acrossallmethods,
+performanceonopen-sourcereadermodelsisconsistentlylowerthanonclosed-sourceones. This
+suggeststhatstrongerperceptualabilitycorrelateswithbetterpostercomprehension. (v)Notably,
+both4o-HTMLandOWL-4o,despiteleveragingGPT-4oandgeneratinglengthy,figure-free,blog-style
+outputs,areoutperformedinrawaccuracybyourPosterAgent-Qwenvariant,eventhoughtheyare
+exemptfrombrevitypenalties. ThisresultfurtheraffirmsthatPaperQuizevaluatesmorethancontent
+volume;presentationqualitymatters. OurPosterAgent-Qwensurpassesmoreresource-intensive
+baselinesdespiterelyingontherelativelyweakerQwen-2.5-VL-7B,duetotwokeydesignchoices:
+(a)astructured,multi-stepcompressionprocessthatenablesevenweakerLMstodistillinformation
+withminimalloss;and(b)alayoutthatpresentsinformationclearlyandwithalogicalreadingorder,
+makingiteasyforVLM-basedreaderstolocateandinterpretkeypoints,similartohowclearvisual
+structuresupportsefficientcomprehensionforhumanposterreaders.
+PaperQuizreaderscomparison. InFig.5,wecomparethePaperQuizscoresofdifferentreaders
+onfourbaselineposters. OnGTandPosterAgent’sposters, weobservethatasmodelreasoning
+capabilitiesimprove,theirabilitytointerpretstructuredcontentalsoincreases,leadingtohigherQA
+accuracy.Incontrast,thistrendisnotevidentfor4o-ImageandPaper,suggestingthatmorecapable
+modelsbenefitmorefromposterlayoutsandcondensedinformationthanfrominformation-dense
+papers,therebyimprovingtheircomprehensionandresponsequality.
+8
+
+=== 第 9 页 ===
+(a)HumanPoster;PaperQuiz:121.46 (b)PosterAgent(Ours);PaperQuiz:122.67 (c)OWL;PaperQuiz:120.67
+(d)PPTAgent;PaperQuiz:57.33 (e)4o-Image;PaperQuiz:107.67 (f)4o-HTML;PaperQuiz:116.02
+Figure8: Illustrationofpostervariantsforthepapergeneratedbydifferentmethods,including
+(a)Authordesigned,(b)OurPosterAgent,multi-agentmethods(c)OWL[6]and(d)PPTAgent[37],
+pixelgenerativemethod(e)4o-Imageandwebsitegenerativemethod(f)4o-HTML.Weprovidethe
+PaperQuiz’saugmentedscoreforeachmethod.
+Humanevaluation.Toassessourmethodwithhumanjudgment,
+werecruitedaPhDstudenttocompletethePaperQuizon5ran-
+domlyselectedpapersfromthePaper2Posterdataset,covering4
+baselines,2ground-truthvariants,and2PosterAgentvariants,
+followingthesetupinSection5.1. Detailsofthehumanevalua-
+tionprotocolareprovidedinAppendixG.Figure6demonstrates
+theaveragePaperQuizscoresacrossdifferenttypesofposters
+(x-axis)foreachreader(coloredlines). PaperQuizscoresacross
+differentpostersexhibitgoodconsistencyacrossbothhuman
+Figure6: PaperQuiz’sAvgscores
+and VLMs evaluations. This alignment supports the use of
+acrossdifferenttypesofposters
+readermodelsaseffectiveproxiestosimulatehumanjudgment.
+(x-axis)forreaders(coloredlines)
+5.3 QualitativeAnalysis onhumanevaluationsubset.
+In Figure 8, we present a quantitative comparison across
+differentposterbaselinesforapaper[20]. GPT-4o’spixel-
+based generation produces visually acceptable layouts at
+firstglance,butcloserinspection(zoom-inregion)reveals
+impaired text rendering, leading to poor readability of
+fine-graineddetails. 4o-HTMLandOWLgenerateblog-like,
+text-dense posters that suffer from low visual readability.
+PPTAgentstruggleswithlayoutcontrol,oftenresultingin
+missingpanels.Incontrast,ourPosterAgentgeneratesstruc-
+turallycoherentandreadableposters,achievingthehighest
+scoreswhileusingsignificantlyfewerwordsthan(c)and(f).
+Figure7: Averagetokenconsumptions
+However,thereisstillroomforimprovementscomparedto
+for different methods. Details are pro-
+human-designedversions.
+videdinAppendixE.1.
+5.4 EfficiencyAnalysis
+Figure7presentstheaveragetokencostperposteracrossdifferentmethods. OurPosterAgent
+achieves great token efficiency, using only 101.1K (4o-based) and 47.6K (Qwen-based) to-
+kens—reducingcostby60%–87%comparedtoOWL-4o[6]. Thistranslatestojust$0.55for4oand
+$0.0045forQwenperposter,highlightingitseffectiveness,(seeAppend.E.2forfurtherdetails).
+9
+
+=== 第 10 页 ===
+6 Conclusions
+We present a new benchmark, Paper2Poster, for poster generation from academic papers, and
+we highlight the challenges and limitations of current generative models or agents in handling
+long-context,layout-sensitivetasks. Ourproposedsolution,thePosterAgentframework,leverages
+structuredparsing,hierarchicalplanning,andvisualfeedbacktosignificantlyenhancegeneration
+quality. PosterAgent not only narrows the performance gap with human-designed posters but
+alsoestablishesanewefficiencystandard,offeringapracticalandscalableapproachtoscientific
+communication.
+References
+[1] AbdelrahmanAbouelenin, AtabakAshfaq, AdamAtkinson, HanyAwadalla, NguyenBach,
+JianminBao,AlonBenhaim,MartinCai,VishravChaudhary,CongcongChen,etal. Phi-4-mini
+technical report: Compact yet powerful multimodal language models via mixture-of-loras.
+arXivpreprintarXiv:2503.01743,2025.
+[2] SambaranBandyopadhyay,HimanshuMaheshwari,AnandhaveluNatarajan,andApoorvSax-
+ena. EnhancingpresentationslidegenerationbyLLMswithamulti-stagedend-to-endapproach.
+InSaadMahamood,NguyenLeMinh,andDaphneIppolito,editors,Proceedingsofthe17thIn-
+ternationalNaturalLanguageGenerationConference,pages222–229,Tokyo,Japan,September
+2024.AssociationforComputationalLinguistics.
+[3] HaoyuChen,XiaojieXu,WenboLi,JingjingRen,TianYe,SonghuaLiu,Ying-CongChen,Lei
+Zhu,andXinchaoWang. Posta: Ago-toframeworkforcustomizedartisticpostergeneration.
+arXivpreprintarXiv:2503.14908,2025.
+[4] Zhongzhi Chen, Guang Liu, Bo-Wen Zhang, Fulong Ye, Qinghong Yang, and Ledell Wu.
+Altclip: Alteringthelanguageencoderinclipforextendedlanguagecapabilities. arXivpreprint
+arXiv:2211.06679,2022.
+[5] JiaxinGe,ZoraZhiruoWang,XuhuiZhou,Yi-HaoPeng,SanjaySubramanian,QinyueTan,
+Maarten Sap, Alane Suhr, Daniel Fried, Graham Neubig, and Trevor Darrell. Autopresent:
+Designingstructuredvisualsfromscratch. arXivpreprintarXiv:2501.00912,2025.
+[6] Mengkang Hu, Yuhang Zhou, Wendong Fan, Yuzhou Nie, Bowei Xia, Tao Sun, Ziyu Ye,
+Zhaoxuan Jin, Yingru Li, Zeyu Zhang, Yifeng Wang, Qianshuo Ye, Ping Luo, and Guohao
+Li. Owl: Optimizedworkforcelearningforgeneralmulti-agentassistanceinreal-worldtask
+automation. GitHubrepository,2025.
+[7] ThisaranieKaluarachchiandManjusriWickramasinghe. Webdraw: Amachinelearning-driven
+toolforautomaticwebsiteprototyping. ScienceofComputerProgramming,233:103056,2024.
+[8] Keshav Kumar and Ravindranath Chowdary. Slidespawn: An automatic slides generation
+systemforresearchpublications. arXivpreprintarXiv:2411.17719,2024.
+[9] BoLi,YuanhanZhang,DongGuo,RenruiZhang,FengLi,HaoZhang,KaichenZhang,Peiyuan
+Zhang,YanweiLi,ZiweiLiu,etal. Llava-onevision: Easyvisualtasktransfer. arXivpreprint
+arXiv:2408.03326,2024.
+[10] FenghengLi,AnLiu,WeiFeng,HongheZhu,YaoyuLi,ZhengZhang,JingjingLv,XinZhu,
+JunjieShen,ZhangangLin,andJingpingShao. Relation-awarediffusionmodelforcontrollable
+posterlayoutgeneration. arXivpreprintarXiv:2306.09086,2024.
+[11] ZhaochenLi,FenghengLi,WeiFeng,HongheZhu,YaoyuLi,ZhengZhang,JingjingLv,Junjie
+Shen, Zhangang Lin, Jingping Shao, and Zhenglu Yang. Planning and rendering: Towards
+productpostergenerationwithdiffusionmodels. arXivpreprintarXiv:2312.08822,2024.
+[12] KevinQinghongLin,LinjieLi,DifeiGao,QinchenWu,MingyiYan,ZhengyuanYang,Lijuan
+Wang,andMikeZhengShou. Videogui: Abenchmarkforguiautomationfrominstructional
+videos. arXivpreprintarXiv:2406.10227,2024.
+10
+
+=== 第 11 页 ===
+[13] KevinQinghongLin,LinjieLi,DifeiGao,ZhengyuanYang,ShiweiWu,ZechenBai,Weixian
+Lei,LijuanWang,andMikeZhengShou. Showui: Onevision-language-actionmodelforgui
+visualagent. arXivpreprintarXiv:2411.17465,2024.
+[14] NikolaosLivathinos,ChristophAuer,MaksymLysak,AhmedNassar,MicheleDolfi,Panos
+Vagenas,CesarBerrospiRamis,MatteoOmenetti,KasperDinkla,YusikKim,ShubhamGupta,
+RafaelTeixeiradeLima,ValeryWeber,LucasMorin,IngmarMeijer,ViktorKuropiatnyk,and
+PeterW.J.Staar. Docling: Anefficientopen-sourcetoolkitforai-drivendocumentconversion.
+arXivpreprintarXiv:2501.17887,2025.
+[15] Pan Lu, Bowen Chen, Sheng Liu, Rahul Thapa, Joseph Boen, and James Zou. Octo-
+tools: An agentic framework with extensible tools for complex reasoning. arXiv preprint
+arXiv:2502.11271,2025.
+[16] YuwenLu,ZiangTong,QinyiZhao,ChengzhiZhang,andTobyJia-JunLi.Uilayoutgeneration
+withllmsguidedbyuigrammar. arXivpreprintarXiv:2310.15455,2023.
+[17] JianMa,YonglinDeng,ChenChen,NanyangDu,HaonanLu,andZhenyuYang. Glyphdraw2:
+Automatic generation of complex glyph posters with diffusion models and large language
+models. arXivpreprintarXiv:2407.02252,2025.
+[18] IshaniMondal,ShwethaS,AnandhaveluNatarajan,AparnaGarimella,SambaranBandyopad-
+hyay,andJordanBoyd-Graber. Presentationsbythehumansandforthehumans: Harnessing
+LLMsforgeneratingpersona-awareslidesfromdocuments. InYvetteGrahamandMatthew
+Purver,editors,Proceedingsofthe18thConferenceoftheEuropeanChapteroftheAssociation
+forComputationalLinguistics(Volume1: LongPapers),pages2664–2684,St.Julian’s,Malta,
+March2024.AssociationforComputationalLinguistics.
+[19] ShravanNayak,XiangruJian,KevinQinghongLin,JuanA.Rodriguez,MontekKalsi,Rabiul
+Awal,NicolasChapados,M.TamerÖzsu,AishwaryaAgrawal,DavidVazquez,Christopher
+Pal,PerouzTaslakian,SpandanaGella,andSaiRajeswar. Ui-vision: Adesktop-centricgui
+benchmarkforvisualperceptionandinteraction. arXivpreprintarXiv:2503.15661,2025.
+[20] SeungeunOh,JihongPark,SihunBaek,HyelinNam,PraneethVepakomma,RameshRaskar,
+MehdiBennis,andSeong-LyunKim. Differentiallyprivatecutmixforsplitlearningwithvision
+transformer. arXivpreprintarXiv:2210.15986,2022.
+[21] VikParuchuri. marker: Convertpdftomarkdown+jsonquicklywithhighaccuracy. https:
+//github.com/VikParuchuri/marker,2025. Accessed: 2025-05-13.
+[22] YujiaQin,YiningYe,JunjieFang,HaomingWang,ShihaoLiang,ShizuoTian,JundaZhang,
+JiahaoLi,YunxinLi,ShijueHuang,etal. Ui-tars: Pioneeringautomatedguiinteractionwith
+nativeagents. arXivpreprintarXiv:2501.12326,2025.
+[23] JuanA.Rodriguez,XiangruJian,SibaSmarakPanigrahi,TianyuZhang,AarashFeizi,Abhay
+Puri,AkshayKalkunteSuresh,FrançoisSavard,AhmedMasry,ShravanNayak,RabiulAwal,
+Mahsa Massoud, Amirhossein Abaskohi, Zichao Li, Suyuchen Wang, Pierre-Andre Noel,
+Mats Leon Richter, Saverio Vadacchino, Shubham Agarwal, Sanket Biswas, Sara Shanian,
+YingZhang,SathwikTejaswiMadhusudhan, JoaoMonteiro,KrishnamurthyDjDvijotham,
+TorstenScholak,NicolasChapados,SepidehKharaghani,SeanHughes,M.Özsu,SivaReddy,
+MarcoPedersoli,YoshuaBengio,ChristopherPal,IssamH.Laradji,SpandanaGella,Perouz
+Taslakian,DavidVazquez,andSaiRajeswar. Bigdocs: Anopendatasetfortrainingmultimodal
+modelsondocumentandcodetasks. InTheThirteenthInternationalConferenceonLearning
+Representations,2025.
+[24] RohitSaxena,PasqualeMinervini,andFrankKeller. Postersum: Amultimodalbenchmarkfor
+scientificpostersummarization. arXivpreprintarXiv:2502.17540,2025.
+[25] TimoSchick,JaneDwivedi-Yu,RobertoDessì,andetal. Toolformer: Languagemodelscan
+teachthemselvestousetools. arXivpreprintarXiv:2302.04761,2023.
+[26] Athar Sefid, Prasenjit Mitra, and Lee Giles. Slidegen: an abstractive section-based slide
+generatorforscholarlydocuments. InProceedingsofthe21stACMSymposiumonDocument
+Engineering,DocEng’21,NewYork,NY,USA,2021.AssociationforComputingMachinery.
+11
+
+=== 第 12 页 ===
+[27] ChengleiSi,YanzheZhang,RyanLi,ZhengyuanYang,RuiboLiu,andDiyiYang.Design2Code:
+Benchmarking multimodal code generation for automated front-end engineering. In Luis
+Chiruzzo,AlanRitter,andLuWang,editors,Proceedingsofthe2025ConferenceoftheNations
+oftheAmericasChapteroftheAssociationforComputationalLinguistics: HumanLanguage
+Technologies(Volume1: LongPapers),pages3956–3974,Albuquerque,NewMexico,April
+2025.AssociationforComputationalLinguistics.
+[28] Stability AI. Stable image ultra. https://platform.stability.ai/docs/
+getting-started/stable-image,2024. Accessed: 2025-05-16.
+[29] Edward Sun, Yufang Hou, Dakuo Wang, Yunfeng Zhang, and Nancy X. R. Wang. D2S:
+Document-to-slidegenerationviaquery-basedtextsummarization. InKristinaToutanova,Anna
+Rumshisky,LukeZettlemoyer,DilekHakkani-Tur,IzBeltagy,StevenBethard,RyanCotterell,
+TanmoyChakraborty,andYichaoZhou,editors,Proceedingsofthe2021Conferenceofthe
+NorthAmericanChapteroftheAssociationforComputationalLinguistics: HumanLanguage
+Technologies,pages1405–1418,Online,June2021.AssociationforComputationalLinguistics.
+[30] YutingQiang,YanweiFu,XiaoYu,YanwenGuo,Zhi-HuaZhou,andLeonidSigal. Learning
+to generate posters of scientific papers by probabilistic graphical models. arXiv preprint
+arXiv:1702.06228,2017.
+[31] AlexJinpengWang,DongxingMao,JiaweiZhang,WeimingHan,ZhuobaiDong,LinjieLi,
+YiqiLin,ZhengyuanYang,LiboQin,FuweiZhang,etal. Textatlas5m: Alarge-scaledataset
+fordensetextimagegeneration. arXivpreprintarXiv:2502.07870,2025.
+[32] XingyaoWang,BoxuanLi,YufanSong,FrankFXu,XiangruTang,MingchenZhuge,Jiayi
+Pan,YueqiSong,BowenLi,JaskiratSingh,etal. Opendevin: Anopenplatformforaisoftware
+developersasgeneralistagents. arXivpreprintarXiv:2407.16741,2024.
+[33] ShengXuandXiaojunWan.Posterbot:Asystemforgeneratingpostersofscientificpaperswith
+neuralmodels. ProceedingsoftheAAAIConferenceonArtificialIntelligence,36(11):13233–
+13235,Jun.2022.
+[34] JohnYang,CarlosJimenez,AlexanderWettig,KilianLieret,ShunyuYao,KarthikNarasimhan,
+andOfirPress. Swe-agent: Agent-computerinterfacesenableautomatedsoftwareengineering.
+AdvancesinNeuralInformationProcessingSystems,37:50528–50652,2024.
+[35] Zhengyuan Yang, Linjie Li, Jianfeng Wang, Kevin Lin, Ehsan Azarnasab, Faisal Ahmed,
+Zicheng Liu, Ce Liu, Michael Zeng, and Lijuan Wang. Mm-react: Prompting chatgpt for
+multimodalreasoningandaction. arXivpreprintarXiv:2303.11381,2023.
+[36] Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik R Narasimhan, and
+Yuan Cao. React: Synergizing reasoning and acting in language models. In The Eleventh
+InternationalConferenceonLearningRepresentations,2023.
+[37] Hao Zheng, Xinyan Guan, Hao Kong, Jia Zheng, Weixiang Zhou, Hongyu Lin, Yaojie Lu,
+BenHe,XianpeiHan,andLeSun. Pptagent: Generatingandevaluatingpresentationsbeyond
+text-to-slides. arXivpreprintarXiv:2501.03936,2025.
+12
+
+=== 第 13 页 ===
+Appendix
+Contents
+A LimitationsandFutureWork 14
+B ExampleVisualization 14
+C AblationStudy 15
+D Abbreviations 22
+E MoreAnalysis 22
+E.1 EfficiencyAnalysis . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 22
+E.2 CostAnalysis . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 22
+E.3 ImpactofBackboneChoices . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 22
+F DetailedDefinitionofEvaluationMetrics 23
+F.1 VisualQualityMetrics . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 23
+F.2 TextualCoherenceMetrics . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 23
+F.3 HolisticQualityAssessmentviaVLMs(VLM-as-Judge) . . . . . . . . . . . . . . 24
+F.4 PaperQuiz . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 29
+G HumanEvaluationProtocol 33
+H ErrorAnalysis 33
+H.1 TextIntegrityIssues . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 33
+H.2 Visual/LayoutFlaws . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 33
+H.3 MissingVisuals . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 33
+H.4 OverflowIssues . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 33
+I PromptTemplates 37
+I.1 BaselinePrompts . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 37
+I.2 ParserPrompts . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 38
+J PlannerPrompts 40
+K FailurebyDiffusionModels 45
+L IllustrationofIn-contextreferenceforCommenter 45
+13
+
+=== 第 14 页 ===
+A LimitationsandFutureWork
+Wespotalimitationinthecurrentdesign: thesequentialexecutionofpanelrefinementsconstitutes
+theprimaryefficiencybottleneck. Eachpanel’sgenerate–revisecycleisstructurallyindependentand
+couldbeparallelized,yetourimplementationprocessesthemseriallytopreservemodularityand
+outputquality. Asaresult,end-to-endpostercreationtakesapproximately4.5minutesperdocu-
+ment—acceptableforisolatedusebutrestrictiveforlarge-scaleorinteractiveworkflows. Introducing
+panel-levelparallelismisaclearavenueforfuturework,withthepotentialtodramaticallyreduce
+runtimeandimprovescalabilityinbatchgenerationandreal-timeeditingcontexts.
+Futureworks. (i)awell-consideredpostershouldintegrateexternalknowledgebeyondpapersuch
+ascommunityfeedback—suchasOpenReviewcommentsandsocialmediareactions—andleverage
+externalassetslikeinstitutionaliconsandconferencelogos;and(ii)animprovedworkflowwould
+involvehuman–AIcollaboration,wheretheagentproducesaninitialdraft,solicitsuserfeedback,
+anditerativelyrefinesitsoutputtomeetrequirements. Weleavetheseexplorationsinfuture.
+B ExampleVisualization
+WepresentrepresentativeexamplesfromourPaper2Posterdataset,whichcomprises100pairsof
+full-lengthresearchpapersandtheircorrespondingauthor-designedposters. Foreachselectedpaper,
+we show (a) the original poster created by the authors—designed to convey the paper’s abstract,
+methodology,results,andkeyvisualsinasinglecoherentlayout—and(b)theposterautomatically
+generatedbyourPosterAgentframework,demonstratingitsabilitytoextract,summarize,andarrange
+multimodalcontentintoavisuallybalancedsingle-pagedesign. Theseexamplesspanarangeof
+subfields(reinforcementlearning,anomalydetection,neuroscience)andillustratehowPosterAgent
+handlesdiverselayouts,contentcompressionratios,andfigure-to-textintegration.
+BisimulationMakes Analogies in Goal-Conditioned Reinforcement Learning
+Philippe Ha¹nUsneinv-eErsstirtuy cohf¹ ,C Aalmifoy rZnhiaa,n Bge²,r kAeslhevyi,n ² FNaacier²b,o Poakt rAicI kR Yeisne¹a, rScehrgey Levine¹
+Abstract Introduction Related Work
+•••••• TP G B C S r u ra u e ao f p i n d f l p d t ie i c uoti ri ni rs ea o e g e nl n is zt g ga e f e o f l us o n aR n rt e lL c o - d r c t p a o i o no rl w n e io n z w dva n a ii b s l td g t i l e eo e or q e s n a g u a e l eo si m dx v a i a a n l b t - c r a c i i t s s a o si gi mn k m n o s c d u a u e w i l l t l a sa f i i , to o t t ih oi r n o o f e nn s nt t d e e ta f w n a o a ts e g ru kg - e ns so o n k . r n a ie t l l l s la s y . r i l s r ies e u c t w i r sc u e a . c . r i d a . l for RL. •••••ch GF F G A a u ug oo n n ne aa g c cn ll - t te t r c i is s eo o o . p cn n n a ra a d e nl l i l s t e ys e i o qpe n n ueq ta e icu vt i d a if i vy or R a in ga L r oi n i a e s ac n n c lest a r au b rwe ic l d e ip i t as s hr l e i o t nf r s o u a e gr t i n e n p et n i ax n oeat g lr i i c c o a a t y n l g ig z s i e o ni n c n a t a eg t l s p r ia m p t f c u o rra e r r o eg t d sa e s s i t s v t i .t a e oa t r ns e s .k e - s g t . o a a s l k s. •r •a •t e a nF B O s p od i u ks r c si er s m u . e sa s e l u p fo n - l p a sn tr u t a o i r t p o e ai e o n c pr n h r m v s e i e. ss e n ee t h d r n i a t c la n e s t a c h io e r e n s n l i p g nl e o g m a a .r e l n - a c i s o n u n g r , d e c i t b o io e m n h p e a a d v r i i o R n r L g a w l s s t i a i t m h te i g l a a e b r n i s t e t y r r a a fo l c - r t p i c u o o r n p n s o t r s o e l
+Preliminaries GCB: Embedding Spaces Experiments and Results
+•ss •p tp G Br a e a i ot ss rea i s em e ls r - v pc u r i oae lna ncw gt ed i a or ,i e r t n ad i w oc g tf n ar uioe ro n d dn u c sp tsM e i s po q aa s n u r t c. k ae eo tn , e vd cs e Dy ws ne . a i c t mi h s ii e oc q ns u mP iv roo a d l c e ee n ls, t s g b (oG e a h Cl a Ms v p i Da o Pc r e s ) , ,i nacnldu des ••CPaoimrsb winitehs arenpyr geosaeln-tcaotniodnit iloenarendi nRgL wmiethth doodw.nstream control. •m •• G CS e ta C r t p h o B t o n u e g d r v s e a p . s l e u fr a ufo t n e rc d mt i a oa g nn a ca i el n e s oq t n u o oi t v h faf e lri r ina r en e cg p eo r e au s ls- e cin n og t n a sd t t i i o atit n oe n l - e ge a od r a n tla i p n sa g kis r.s.
+Functional Equivariance
+••g • e E C Dn x o et e n feir s nn a t ed l r is u z s a c eb t t qi i s o su s i n mi t v. a au t l e lea n a tic b oe s n t o r t a vo c e t gr i o o taa n sl - u k c s s o i f n n o d g r i a t c i r o o it m n h e p m d o e s m t it i e c io t i r n n ic a l s a l . tent space. •mCeotmhopdasr.ison with contrastive and reconstruction-based
+••GSuCpBe erixocre glse inne craapliztautriionng ctaaspka abniliatlioegs idees.monstrated.
+Discussion
+•••FE Farnec aei b lsit l e aas tg eer s en a atssn o afnrloo inmg g ie ta srb ab ode uittt wio u enn eas nle gs eot n aa t gle -oc- aog l ons ad v li itp aio a ani n res ad. lo sgtoruucst utarsekss.. ••LFeoacrunsse sa no na popffrloinxeim seattitoinng os ft oth dee pcooluicpyle-d eexppelonrdaetniotn G dCiBff imcuelttrieics.. •e •r ••s e t q O G E Sa p t n uC u tr r e a i u B t e v b s pc s a i l e e ta nr e ur i n n t s a fr r t d o n e o aa r c d g t d t m a e ie u o rs . n se c n k t e pe s ss s r. . x e t i g o ss o t ei a a nn c l gt - h a c m i o t e i n o v e e d nth i s u t o i b n o do s n s e u e e in d n n d b g g vo is o aa i a l m lu - ls c e u o w l d a n i i t d t f i h f o i e t n i a r o e n f n n o a e c r lo d e f g u s t o a n a u s c c k s t r i s o o t . a s n s s a k l
+(a)Author-designedposter. (b)PosterAgent-generatedposter.
+Figure9: PostersforBisimulationMakesAnalogiesinGoal-ConditionedReinforcementLearning.
+MUSC: ZERO-SHOT INDUSTRIAL ANOMALY CLASSIFICATION AND SEGMENTATION WITH MUTUAL SCORING OF THE UNLABELED
+IMAGES
+¹Huazhong University of Science aXnudr uTeiLcih¹,n Zoilmoginyg, ²HWuuahnagn¹, JFiennggC eXuEele²c, tYruo nZihco Gur³oup Co.,LTD, ³University of Trento
+Abstract Introduction Related Works
+•seIngtmroednutacetiso an zmeeroth -s o h d o f t o a r n i o n m du a s l t y r i c a la l s v s is if io ic n a . tion and •faInced ucshtarlilaeln agneosm dauley tcola asnsiofimcaatliyo nd iavnerds isteyg.mentation •TrVainsisofonr tmraenrs aforerm uesersd l ifkoer VfeiaTt aunred eSxwtirna ction.
+•wMitheothuot dtr naainminegd o Mr purSocm lepvtesr.ages unlabeled test images •trEaxinisitningg. methods often depend on normal datasets for •nIonrdmuaslt rrieafle arneonmcea ilmy adgeetes.ction often requires
+•DUegtirleizeess (LLoNcAaMl NDe)i gfohrb oprahtcoho dfe Aatgugrreesg.ation with Multiple •teZxetr op - r s o h m o p t t m s. ethods like WinCLIP and APRIL-GAN utilize •GZAeNro u - t s i h li o ze t m te e x t t h p o r d o s m li p k t e s . WinCLIP and APRIL-
+•scEomripnlgo.ys a Mutual Scoring Mechanism (MSM) for anomaly •foOr uarn aopmparolya dche,t eMctuioScn,. uses only unlabeled test images •GFreawph -s C h o o re t m fo e c t u h s o o d n s d su a c ta h a a u s g R m eg e A n D ta t a i n o d n .
+Method Experiments
+•MuSc is tailored for unlabeled test images. •MuSc uses ViT-L/14-336 as the backbone.
+•ViT features are extracted and LNAMD is applied to patch tokens. •Tested on MVTec AD and VisA datasets.
+•MSM assigns anomaly scores using unlabeled images.
+•Ablation studies show effectiveness of LNAMD, MSM, and RsCIN.
+•Efficient in terms of inference time and memory cost.
+•RsCIN optimizes classification with image-level features. • • H Co a m nd p le ar s e l d ar t g o e z d e a r t o a-ssehtost e afnfedc fteivwe-lys.hot methods, MuSc excels.
+• •R LN sC A I M N D re a fi g n g e r s e c g l a a t s e s s if p ic a a t t c i h on t o u k s e in n g s n to e i d g e h t b e o c r t h a o n o o d m r a e l l i a e t s i o o n f s v h a i r p i s o . us sizes. C •f •i •m m rM U S a o eu a m t t n u i r g h l p Se ie c z o c a w se l d u s . i s o s s s s . e r n ak i s o o . n r e n m o x v i a s e t l l i a n z n g e d r z o e a - r b s o h n - o o s t h r m o in t a d a l u n c s u d tr e m i s a l a i n a n n y u o n fe m la w a b - l e y s l h e o d t test A •S •P Sc cS Cla ◦ c i iu o Ge e t k p fm n nr o n p a c c rp o o e en mu r t w a Ft t Noe oa n l t du f d o e i o n H . b T d 6d nu e y g 2a c a c tt1 h m zo hi7 h o n m e 6 o e n o N p 0 n l n o o l 9 g a e t f g 8 t tU s y Ci . e o . h nd ni i n v a oe la n r N. st a iht t ye u o r H a fP l C
+(a)Author-designedposter. (b)PosterAgent-generatedposter.
+Figure10: PostersforMuSc: Zero-ShotIndustrialAnomalyClassificationandSegmentationwith
+MutualScoringoftheUnlabeledImages.
+14
+
+=== 第 15 页 ===
+NEUROFORMER: MULTIMODAL AND MULTITASK GENERATIVE PRETRAINING FOR BRAIN DATA
+Antonis Antoniades¹, Yiy¹Ui Ynuiv¹,e Jrossiteyp ohf CCaanlizfoanrnoi¹a, ,W Sailnlitaam B Warbanarga¹, Spencer LaVereSmith¹
+Abstract Introduction Related Work
+•auNteourreogfroersmsiever rsepfaratimoteesm npeourraoln gaeln sepriaktiniogn d partoab alnemaly.sis as an •coSmysptelemxs. neuroscience experiments are increasingly •reDpNreNsse anntadt imona msimmailaliarinti ebsr.ains share hierarchical
+•mIto idse al fmoru lstyimsteomdasl ,n meuurlotistcaisekn gceen deartaat.ive pretrained transformer •dRateac.ordings involve multiple brain areas and behavioral •pPreadraicllteivl- e p o at b h je n c e ti t v w e o s r r k e s f l t e r c a t i n m e o d u w se it h v i c s o u n al t r c a o s r t t i e ve x -
+•mDoedeepli nnge unreaul rnael tawcotirvkitsy (.DNNs) show potential in specializations.
+•DNNs often entail inductive biases.
+Model Results
+•dTormanasinfosr.mers are flexible for modeling data f
+A
+ro
+b
+m
+l a
+v
+t
+a
+i
+r
+o
+io
+n
+u
+s
+s
+•r •m •c e o N I F no p ne e pd r at ue r ua ta rs u tl o i e s s r t t f n e ii i o en v t e r s a e c m . n t l u a i c oe l d oi rn g e d su n e . n s mr e e se s u p n r c r a t o o. l n c a t e c r s t a s i s v t i i n i t v y p e , u s m t t s im a f t o u c r h l i m , in a u g n l t f d o im o r t o e h f d e f a i r c l ient •d •c •c o o N A A a n n t t c ea t n n c u e s ue e re n rc c ot t at t sf i i i t o o. v v e n r i i lt t m y y ym . . p e e r r e c e h d v a i a c n l t u i e s a d m t e n s d e r u e o r v n o e n a a a r le t l i d f a i c c f t u ia i n v l i c a t t y n i o d a n n r a d e l a in l n fe e r u re ra d l • •A •re E I E lni s x n g p c p h no o l m a o r nn p r s e e c o e n e d r s ta d . . i t m m ed p o a P d c a e t s l ' o t s f S a e t b a a i t c l e i h t , y V N t i e o d u e g r o e o , n f B o e e r r m a h t a e e v r r i o c e o r a a m li l s m p ti o c o n d n e a e n l u i t t r . i o e n s, a a l nd
+•oCthroers sf - e m at o u d r a e l s t . ransformer fuses neural responses with
+•pLoastiteiroanl .dataset showed improved performance with eye
+•m •s •m •i •l n o i V C F C M m t s o oe o a i e s dd d o i a u . r nl ea u d a t vs t u ol a r l e r a e ia r l l l l t a s f se si o s r . y . et a p f p e is u v m i . t r k e s i s e m e i . o l s e m i n z a u e o r u n d n d s d i e e w n e s l r g i i n g t c a h o g a l s i c p 3 g c o r D n a e n d s d C t i m r n i o a c g n t o s s t v d c i o n r v a o l e e l u i s u t t a s i i r e - n o o a s d n n t w t s c e f r i b i n t r o e h i t s n i f s o o p g - n r a e a e i n n r c w t d r r o i o s s p s u e s y b - - • • • •i • n S R R A P s i r e e ti m e gt a a e t h u l l r n i t d s a l st a t a i i. i t n o c t e i a n n d a s g u p e d t a t e a o s r n t a r i a a e n m s b g c e e l r l e t u e t s d e d s u s r e r s i s a d v e p e p n d r i s d o e s i v u m p a i r d i d u o k a e l i n a n p d a t g t i l s a o n t a t n i c i e m o t u a n i u v c r a l i h t u t o l i y s e n - n f v e r r e ee o t w d w s m p. o t o m a r n k s s i s k c e . s e . . •r •i C •n •m •m n eP D D E N e o t i i l n e u r n e ee e e n r r h r v i lv v u o m l f a a c i a e e o r r g l n o n l l l a i r eo o n d u cm f c l n p p o g a e e s in c a t i e r . d i c n a e md n o d a g . . p u c u n e a e e m c s r r t g a f oi o f l e v lo u u d e n nr c t u m e e t pb l u r u a ei a a a a r r r n t o s t f i m c i oe v n o e e sr a o n m. il d p s n p e e r h e da d l e s t to t r l c o w p e a o p r i n n e n n e s x v i s n n t a e .r s g m n e n t m a i i e n m o e w e n t a a h i a n p l o v p m p d e u l n i e f t c u o t a m h e r t o i s o m o d d f n u o s a s l r w l t i b i e t m i i y x t e h p o s l d ' o a r l i ng
+(a)Author-designedposter. (b)PosterAgent-generatedposter.
+Figure11: PostersforNeuroformer: MultimodalandMultitaskGenerativePretrainingforBrain
+Data.
+(a)Author-designedposter. (b)PosterAgent-generatedposter.
+Figure12: PostersforConformalSemanticKeypointDetectionwithStatisticalGuarantees.
+(a)Author-designedposter. (b)PosterAgent-generatedposter.
+Figure13: PostersforNeuralTangentKernelsforAxis-AlignedTreeEnsembles.
+C AblationStudy
+WeconductablationstudiestoevaluatethreekeydesignchoicesinPosterAgent: (1)thebinary-tree
+layoutstrategyforlayoutplanning;(2)theinclusionofacommentermoduleasavisualcritic;and
+(3)theuseofin-contextexamplestoenhancethevisualperceptioncapabilitiesofthecommenter.
+Wedefinethefollowingvariants:
+• Direct: replacingthebinary-treelayoutwithdirectlayoutgenerationbyanLLM;
+• Tree: usingthebinary-treelayoutstrategybutremovingthecommentermodule;
+15

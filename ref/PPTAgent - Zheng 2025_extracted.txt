@@ -1,0 +1,1046 @@
+=== 第 1 页 ===
+PPTAGENT: Generating and Evaluating Presentations
+Beyond Text-to-Slides
+HaoZheng1,2, * ,XinyanGuan1,2,∗,HaoKong3,JiaZheng1,WeixiangZhou1
+HongyuLin1 ,YaojieLu1,BenHe1,2,XianpeiHan1,LeSun1
+1ChineseInformationProcessingLaboratory,InstituteofSoftware,ChineseAcademyofSciences
+2UniversityofChineseAcademyofSciences
+3ShanghaiJiexinTechnology
+{zhenghao2022,guanxinyan2022,zhengjia, weixiang,hongyu,luyaojie}@iscas.ac.cn
+{xianpei,sunle}@iscas.ac.cn haokong@knowuheart.combenhe@ucas.edu.cn
+Abstract PPTAgent: Edit-based Generation Abstractive Summarization
+Automatically generating presentations from
+documentsisachallengingtaskthatrequires
+accommodatingcontentquality,visualappeal, Reference Slide Document Document
+andstructuralcoherence. Existingmethodspri-
+marilyfocusonimprovingandevaluatingthe
+contentqualityinisolation,overlookingvisual ThTehT eI h n eItn r Ito nrd tor udo cud tcu iotcinoti no o n fo Afo IAf IAI
+a t l h i p m e p i i e r t a a p l ti r a o a n n c d t s i , c s a t w r l u e a c p t p u p r r l o i a c p l a o c b s o i e l h i e t P y r P . en T T c A o e, G a w d E d N h r i T e c , s h s w l t i h m h e i i c s t h e s AAA I IE I E E r ra raa • • • S f F d D i f n o i • • • i r e n r m d o r S f F d D i f i e a n o i v • • •u i rm e d n r u p n m d i o r S f F d D i f s in e i a n o i l v c u vi rm t e n a d l r u r p m n g d o e i e r r e i s u t e n a i l iv c u , v am t i d r i a e l u r p l n g n n i e e r se e a r s u n t s i l i c g e n v , n a t ia r n s i e l rl g n n e e r l s e e a r i o u t is d h r i ( n g e k , na n i r i e n s e 1 v l n n u le s g e a r i b o si d a h a 9 r ( n g e n k n m n s e 1 e vt h l 5 u le g i o - b i i d h a ar 9 y ( n e a k o w 0 m e 1 v e t h o l u 5 e g n a s n b - ia a 9 o y e a n o w m 0) l s e t h l o t 5 i r n a d s n - n t ih y ol e a a o n w 0 o) l d s t o tc i r c n a s d n en t h ol a m a n t r )o l d s lt t a c i o r r c l d ne t h i e l a o a s m t rs o g d lt c ak o ,r s c d le e i ea o s m st rs g e n l a o k ,r s l d e r i c e o ss s g ne ne k , s d e r c s en ne r c n e
+comprehensivelyimprovespresentationgener-
+ationthroughatwo-stage,edit-basedapproach Content: Visual Support Content: Tedious Text
+Design: Engaging Look Design: Boring layout
+inspired by human workflows. PPTAGENT Coherence: Proper Intro Coherence: Abrupt Start
+first analyzes reference presentations to ex-
+tract slide-level functional types and content Figure 1: Comparison between our PPTAGENT ap-
+schemas,thendraftsanoutlineanditeratively proach(left)andtheconventionalabstractivesumma-
+generateseditingactionsbasedonselectedref- rizationmethod(right).
+erence slides to create new slides. To com-
+prehensivelyevaluatethequalityofgenerated
+daletal.,2024)byleveragingthegeneralizationca-
+presentations,wefurtherintroducePPTEVAL,
+pabilitiesofLargeLanguageModels(LLMs)and
+anevaluationframeworkthatassessespresenta-
+MultimodalLargeLanguageModels(MLLMs).
+tions across three dimensions: Content, De-
+sign, and Coherence. Results demonstrate Existing approaches typically follow a text-to-
+thatPPTAGENTsignificantlyoutperformsex- slidesparadigm,whichconvertsLLMoutputsinto
+istingautomaticpresentationgenerationmeth- slides using predefined rules or templates. As
+odsacrossallthreedimensions. Thecodeand shown in Figure 1, prior studies (Mondal et al.,
+data are available at https://github.com/
+2024; Sefid et al., 2021) tend to treat presenta-
+icip-cas/PPTAgent.
+tion generation as an abstractive summarization
+1 Introduction task, focusing primarily on textual content while
+neglectingthevisual-centricnature(Fuetal.,2022)
+Presentations are a widely used medium for in- of presentation. This results in text-heavy and
+formation delivery, valued for their visual effec- monotonouspresentationsthatfailtoengageaudi-
+tivenessinengagingandcommunicatingwithau- enceseffectively(Barricketal.,2018).
+diences. However,creatinghigh-qualitypresenta-
+Ratherthancreatingcomplexpresentationsfrom
+tionsrequiresacaptivatingstoryline,well-designed
+scratchinasinglepass,humanworkflowstypically
+layouts, and rich, compelling content (Fu et al.,
+involve selecting exemplary slides as references
+2022). Consequently, creating well-rounded pre-
+andthensummarizingandtransferringkeycontent
+sentationsrequiresadvancedpresentationskillsand
+onto them (Duarte, 2010). Inspired by this pro-
+significant effort. Given the inherent complexity
+cess,wepropose PPTAGENT,whichdecomposes
+ofthepresentationcreation,thereisgrowinginter-
+slidegenerationintotwophases: selectingtheref-
+estinautomatingthepresentationgenerationpro-
+erenceslideandeditingitstepbystep. However,
+cess(Geetal.,2025;Maheshwarietal.,2024;Mon-
+achievingsuchanedit-basedapproachforpresen-
+*Theseauthorscontributedequally tation generation is challenging. First, due to the
+5202
+beF 12
+]IA.sc[
+3v63930.1052:viXra
+
+=== 第 2 页 ===
+3. Outline Generation 4. Slide Generation
+Slide 1:Opening …
+Doc Section: S1
+Slide 2:Display
+Reference Presentation Document …
+1. Slide Clustering
+Element Data
+Opening: Feedback:
+title and Title AI Era Checkfor
+icon existence
+Icon Drone.jpg PPTAgent
+2. Schema Extraction
+①replace_span(0, “AI Era”)
+AI Era
+Opening: Bullets: Display: ②replace_image(7, “Drone.jpg”)
+title and few bullet landscape Self Correction
+icon points painting
+②replace_image(1, “Drone.jpg”)
+Stage Ⅰ: Presentation Analysis Stage Ⅱ: Presentation Generation
+Figure 2: Overview of the PPTAGENT workflow. StageI: Presentation Analysis involves analyzing the input
+presentationtoclusterslidesintogroupsandextracttheircontentschemas. StageII:PresentationGeneration
+generatesnewpresentationsguidedbytheoutline,incorporatingself-correctionmechanismstoensurerobustness.
+layout and modal complexity of presentations, it tion framework, we propose PPTEVAL, which
+isdifficultforLLMstodirectlydeterminewhich adopts the MLLM-as-a-judge paradigm (Chen
+slidesshouldbereferenced. Thekeychallengelies et al., 2024a) to evaluate presentations across
+in enhancing LLMs’ understanding of reference three dimensions: Content, Design, and Coher-
+presentations’structureandcontentpatterns. Sec- ence(Duarte, 2010). Human evaluations validate
+ond,mostpresentationsaresavedinPowerPoint’s thereliabilityandeffectivenessofPPTEVAL. Re-
+XMLformat,asdemonstratedinFigure11,which sultsdemonstratethat PPTAGENT generateshigh-
+isinherentlyverboseandredundant(Gryk,2022), qualitypresentations,achievinganaveragescore
+making it challenging for LLMs to robustly per- of3.67forthethreedimensionsin PPTEVAL.
+formeditingoperations. Our main contributions can be summarized as
+follows:
+Toaddressthesechallenges, PPTAGENT oper-
+atesintwostages. StageIperformsacomprehen-
+• We propose PPTAGENT, a framework that
+redefinesautomaticpresentationgenerationasan
+siveanalysisofreferencepresentationstoextract
+edit-based process guided by reference presenta-
+functionaltypesandcontentschemasofslides,fa-
+tions.
+cilitatingsubsequentreferenceselectionandslide
+generation. StageIIintroducesasuiteofeditAPIs • We introduce PPTEVAL, a comprehensive
+withHTML-renderedrepresentationthatsimplifies evaluation framework that assesses presentations
+slidemodificationsthroughcodeinteraction(Wang acrossthreedimensions: Content,Design,andCo-
+etal.,2024b). Furthermore,weimplementaself- herence.
+correction mechanism (Kamoi et al., 2024) that • We release the PPTAGENT and PPTEVAL
+allowsLLMstoiterativelyrefinegeneratedediting codebases,alongwithanewpresentationdataset
+actionsbasedonintermediateresultsandexecution Zenodo10K,tosupportfutureresearch.
+feedback, ensuring robust generation. As shown
+2 PPTAGENT
+inFigure2,wefirstanalyzeandclusterreference
+slidesintocategories(e.g.,openingslides,bullet-
+Inthissection,weformulatethepresentationgen-
+pointslides). Foreachnewslide, PPTAGENT se-
+eration task and introduce our proposed PPTA-
+lectsanappropriatereferenceslide(e.g.,opening
+GENT framework, which consists of two distinct
+slide for the first slide) and generates a series of
+stages. In stage I, we analyze reference presenta-
+editingactions(e.g.,replace_span)tomodifyit.
+tions through slide clustering and schema extrac-
+Due to the lack of a comprehensive evalua- tion,providingacomprehensiveunderstandingof
+
+=== 第 3 页 ===
+inputpresentationsthatfacilitatessubsequentrefer- slides). To distinguish between these two types,
+enceselectionandslidegeneration. InstageII,we weemployLLMstosegmentthepresentationac-
+leverageanalyzedreferencepresentationstoselect cordingly. Forstructuralslides,weleverageLLMs’
+reference slides and generate the target presenta- long-contextcapabilitytoanalyzeallslidesinthe
+tion for the input document through an iterative inputpresentation,identifyingstructuralslides,la-
+editing process. An overview of our workflow is belingtheirstructuralrolesbasedontheirtextual
+illustratedinFigure2. features,andgroupingthemaccordingly. Forcon-
+tentslides,wefirstconvertthemintoimagesand
+2.1 ProblemFormulation
+then apply a hierarchical clustering approach to
+PPTAGENT is designed to generate an engaging groupsimilarslideimages. Subsequently,weuti-
+presentationthroughanedit-basedprocess. Wepro- lizeMLLMstoanalyzetheconvertedslideimages,
+videformaldefinitionsfortheconventionalmethod identifyinglayoutpatternswithineachcluster. Fur-
+and PPTAGENTtohighlighttheirkeydifferences. therdetailsareprovidedinAppendixD.
+Theconventionalmethod(Bandyopadhyayetal.,
+SchemaExtraction Afterclustering,wefurther
+2024;Mondaletal.,2024)forcreatingeachslide
+analyzed their content schemas to facilitate the
+S isformalizedinEquation1. Giventheinputcon-
+slide generation. Specifically, we define an ex-
+tentC,itgeneratesnslideelements,eachdefined
+traction framework where each element is repre-
+byitstype,content,andstylingattributes,suchas
+sented by its category, description, and content.
+(Textbox,"Hello",{border,size,position,...}).
+Thisframeworkenablesaclearandstructuredrep-
+resentationofeachslide. Detailedinstructionsare
+S = {e ,e ,...,e } = f(C) (1)
+1 2 n
+provided in Appendix F, with an example of the
+While this conventional method is straightfor-
+schemashownbelow.
+ward, it requires manual specification of styling
+attributes,whichischallengingforautomatedgen- Category Description Data
+eration(Guoetal.,2023). Insteadofcreatingslides Title Maintitle SampleLibrary
+Date Dateoftheevent 15February2018
+fromscratch,PPTAGENTgeneratesasequenceof
+Primary image to Picture:Childreninali-
+Image
+executableactionstoeditreferenceslides,thereby illustratetheslide brarywith...
+preservingtheirwell-designedlayoutsandstyles.
+AsshowninEquation2,giventheinputcontentC
+andthej-threferenceslideR ,whichisselected 2.3 StageII:PresentationGeneration
+j
+fromthereferencepresentation,PPTAGENTgen-
+PPTAGENT first generates an outline specifying
+eratesasequenceofmexecutableactions,where
+referenceslidesandrelevantcontentforeachnew
+eachactiona correspondstoalineofexecutable
+i slide. Then,ititerativelyeditselementsfromref-
+code.
+erenceslidesthrougheditAPIstocreatethetarget
+presentation.
+A = {a ,a ,...,a } = g(C,R ) (2)
+1 2 m j
+OutlineGeneration AsshowninFigure2,we
+2.2 StageI:PresentationAnalysis utilizeLLMtogenerateastructuredoutlineconsist-
+Inthisstage,weanalyzethereferencepresentation ingofmultipleentries. Eachentryrepresentsanew
+to guide the reference selection and slide genera- slide, containing the reference slide and relevant
+tion. Firstly, we categorize slides based on their documentcontentofthenewslide. Thereference
+structuralandlayoutcharacteristicsthroughslide slideisselectedbasedontheslide-levelfunctional
+clustering. Then, we extract content schemas to descriptioninStageI,whiletherelevantdocument
+identifythecontentorganizationoftheslideineach contentisidentifiedbasedontheinputdocument.
+cluster,providingacomprehensivedescriptionof
+SlideGeneration Guidedbythestructuredout-
+slideelements.
+line, slides are generated iteratively based on the
+SlideClustering Slidescanbecategorizedinto correspondingentries. Foreachslide,LLMsincor-
+twomaintypesbasedontheirfunctionalities: struc- poratetextualcontentandextractedimagecaptions
+tural slides that support the presentation’s orga- from the input document. The new slide adopts
+nization (e.g., opening slides) and content slides the layout of the reference slide while ensuring
+thatconveyspecificinformation(e.g.,bullet-point consistencyincontentandstructuralclarity.
+
+=== 第 4 页 ===
+Specifically,togenerateanewslidebasedonthe Logical Structure
+correspondingentryintheoutline,wedesignedit- Extract Slide…-1: Describe xx
+based APIs to enable LLMs to edit the reference
+slide. Asshownbelow,theseAPIssupportediting, Evaluation Target MLLM Judge Slide-n: Conclude xx
+removing, and duplicating slide elements. More-
+CCoonntteenntt: :5 5 DDeessigignn: :4 4
+over,giventhecomplexityoftheXMLformatin C TTo hhn eet t ete nex txt :tu u5 aal l CCooh Dheee sss iviivg een d :d e 4essigignn, , Coherence: 4
+presentations,whichisdemonstratedinAppendix Th im e p t a e cc c x oo t t f u n u na t l, lte a ec n o n nt n d t t i e w sins e t l l i s Co o h b v be u e su r i t l v a t e o p o s d vv e e r e e s r d irg l u alna c p , e pb s su t pre M s i e n n o t r e f d la i w n s th e
+E, we render the reference slide into an HTML suipmim popp rate acd ct b 4fuy u lim,l ,a a a gnn eds d rreeddua ucp cep e e a a apl. pppeeaal.l. logical structure
+representation(Fengetal.,2024),offeringamore
+preciseandintuitiveformatforeasierunderstand- Figure3: PPTEVALassessespresentationsfromthree
+dimensions: content,design,andcoherence.
+ing. ThisHTML-basedformat,combinedwithour
+edit-basedAPIs,enablesLLMstoperformprecise
+Thecompleteevaluationprocessisillustratedin
+contentmodificationsonreferenceslides.
+Figure3, withdetailedscoringcriteriaandrepre-
+FunctionName Description sentativeexamplesprovidedinAppendixB.
+del_span Deleteaspan.
+del_image Deleteanimageelement. Dimension Criteria
+clone_paragraph Createaduplicateofanexisting Content Text should be concise and grammatically
+paragraph. sound,supportedbyrelevantimages.
+replace_span Replacethecontentofaspan. Design Harmoniouscolorsandproperlayoutensure
+replace_image Replacethesourceofimage. readability,whilevisualelementslikegeo-
+metricshapesenhancetheoverallappeal.
+Coherence Structuredevelopsprogressively,incorporat-
+Furthermore,toenhancerobustnessduringthe
+ingessentialbackgroundinformation.
+editing process, we implement a self-correction
+Table1: Thescoringcriteriaofdimensionsin PPTE-
+mechanism(Kamoietal.,2024). Specifically,the
+VAL,allevaluatedin1-5scale.
+generated editing actions are executed within a
+REPL1 environment. Whenactionsfailtoapplyto
+4 Experiment
+referenceslides,theREPLprovidesexecutionfeed-
+back2 toassistLLMsinrefiningtheiractions. The
+4.1 Dataset
+LLMthenanalyzesthisfeedbacktoadjustitsedit-
+Existing presentation datasets, such as Fu et al.
+ingactions(Guanetal.,2024;Wangetal.,2024b),
+(2022); Mondal et al. (2024); Sefid et al. (2021);
+enablingiterativerefinementuntilavalidslideis
+Sunetal.(2021),havetwomainissues. First,they
+generatedorthemaximumretrylimitisreached.
+aremostlystoredinPDForJSONformats,which
+3 PPTEVAL leads to a loss of semantic information, such as
+structuralrelationshipsandstylingattributesofele-
+WeintroducePPTEVAL,acomprehensiveframe- ments. Additionally,thesedatasetsprimarilycon-
+work that evaluates presentation quality from sist of academic presentations in artificial intelli-
+multiple dimensions, addressing the absence of gence,limitingtheirdiversity. Toaddresstheselim-
+reference-free evaluation for presentations. The itations, we introduce Zenodo10K, a new dataset
+framework provides both numeric scores (1-to-5 sourcedfromZenodo(EuropeanOrganizationFor
+scale)anddetailedrationalestojustifyeachdimen- Nuclear Research and OpenAIRE, 2013), which
+sion’sassessment. hosts diverse artifacts across domains, all under
+Grounded in established presentation design clear licenses. We have curated 10,448 presen-
+principles (Duarte, 2008, 2010), our evaluation tations from this source and made them publicly
+framework focuses on three key dimensions, as availabletosupportfurtherresearch.
+summarized in Table 1. Specially, given a gener- FollowingMondaletal.(2024),wesample50
+atedpresentation,weassessthecontentanddesign presentationsinfivedomainstoserveasreference
+attheslidelevel,whileevaluatingcoherenceacross presentations. In addition, we collected 50 docu-
+theentirepresentation. mentsfromthesamedomainstobeusedasinput
+documents. Thesamplingcriteriaandpreprocess-
+1https://en.wikipedia.org/wiki/REPL
+ingdetailsareprovidedinAppendixA,whilethe
+2https://docs.python.org/3/tutorial/errors.
+html datasetstatisticsaresummarizedinTable2.
+
+=== 第 5 页 ===
+Document Presentation 4.4 EvaluationMetrics
+Domain
+#Chars #Figs #Chars #Figs #Pages Weevaluatedthepresentationgenerationusingthe
+Culture 12,708 2.9 6,585 12.8 14.3 followingmetrics:
+Education 12,305 5.5 3,993 12.9 13.9 • Success Rate (SR) evaluates the robustness
+Science 16,661 4.8 5,334 24.0 18.4 ofpresentationgeneration(Wuetal.,2024),calcu-
+Society 13,019 7.3 3,723 9.8 12.9
+latedasthepercentageofsuccessfullycompleted
+Tech 18,315 11.4 5,325 12.9 16.8
+tasks. For PPTAGENT, success requires the gen-
+erationofallslideswithoutexecutionerrorsafter
+Table2:Statisticsofthedatasetusedinourexperiments,
+detailingthenumberofcharacters(‘#Chars’)andfigures self-correction. ForKCTV,successisdetermined
+(‘#Figs’),aswellasthenumberofpages(‘#Pages’). bythesuccessfulcompilationofthegeneratedLa-
+TeXfile. DocPresisexcludedfromthisevaluation
+duetoitsdeterministicrule-basedconversion.
+4.2 ImplementationDetails
+•Perplexity(PPL)measuresthelikelihoodof
+PPTAGENT is implemented with three mod-
+the model generating the given sequence. Using
+els: GPT-4o-2024-08-06(GPT-4o),Qwen2.5-72B-
+Llama-3-8B(Dubeyetal.,2024),wecalculatethe
+Instruct(Qwen2.5,Yangetal.,2024),andQwen2-
+average perplexity across all slides in a presenta-
+VL-72B-Instruct(Qwen2-VL,Wangetal.,2024a).
+tion. Lowerperplexityscoresindicatehighertex-
+Thesemodelsarecategorizedaccordingtothespe-
+tualfluency(Bandyopadhyayetal.,2024).
+cific modalities they handle, whether textual or
+•Rouge-L(Lin,2004)evaluatestextualsimilar-
+visual,asindicatedbytheirsubscripts. Specifically,
+itybymeasuringthelongestcommonsubsequence
+wedefineconfigurationsascombinationsofalan-
+betweengeneratedandreferencetexts. Wereport
+guagemodel(LM)andavisionmodel(VM),such
+theF1scoretobalanceprecisionandrecall.
+asQwen2.5 +Qwen2-VL .
+LM VM •FID(Heuseletal.,2017)measuresthesimi-
+Experiment data covers 5 domains, each with
+laritybetweenthegeneratedpresentationandthe
+10inputdocumentsand10referencepresentations,
+referencepresentationinthefeaturespace. Dueto
+totaling500presentationgenerationtaskspercon-
+thelimitedsamplesize,wecalculatetheFIDusing
+figuration(5domains×10inputdocuments×10
+a64-dimensionaloutputvector.
+referencepresentations). Eachslidegenerational-
+• PPTEVAL employs GPT-4o as the judging
+lowsamaximumoftwoself-correctioniterations.
+modeltoevaluatepresentationqualityacrossthree
+We use Chen et al. (2024b) and Wu et al. (2020)
+dimensions: content, design, and coherence. We
+tocomputethetextandimageembeddingsrespec-
+compute content and design scores by averaging
+tively. All open-source LLMs are deployed us-
+across slides, while coherence is assessed at the
+ingtheVLLMframework(Kwonetal.,2023)on
+presentationlevel.
+NVIDIAA100GPUs. Thetotalcomputationalcost
+forexperimentsareapproximately500GPUhours. 4.5 OverallResult
+Table3presentstheperformance comparison be-
+4.3 Baselines
+tween PPTAGENTandbaselines,revealingthat:
+We choose the following baseline methods:
+DocPres (Bandyopadhyay et al., 2024) propose PPTAGENTSignificantlyImprovesOverallPre-
+a rule-based approach that generates narrative- sentationQuality. PPTAGENTdemonstratessta-
+richslidesthroughmulti-stages,andincorporates tistically significant performance improvements
+images through a similarity-based mechanism. overbaselinemethodsacrossallthreedimensions
+KCTV(Cacholaetal.,2024)proposeatemplate- of PPTEVAL. Compared to the rule-based base-
+basedmethodthatcreatesslidesinanintermediate line (DocPres), PPTAGENT exhibits substantial
+formatbeforeconvertingthemintofinalpresenta- improvements in both the design and content di-
+tions using predefined templates. The baseline mensions (3.34 vs. 2.37, +40.9%; 3.34 vs. 2.98,
+methodsoperatewithoutvisionmodelssincethey +12.1%),aspresentationsgeneratedbytheDocPres
+do not process visual information. Each config- methodshowminimaldesigneffort. Incomparison
+uration generates 50 presentations (5 domains × withthetemplate-basedbaseline(KCTV), PPTA-
+10inputdocuments),astheydonotrequirerefer- GENT alsoachievesnotableimprovementsinboth
+encepresentations. Consequently,theFIDmetric designandcontent(3.34vs. 2.95,+13.2%;3.28vs.
+isexcludedfromtheirevaluation. 2.55,+28.6%),underscoringtheefficacyoftheedit-
+
+=== 第 6 页 ===
+Configuration ExistingMetrics PPTEVAL
+LanguageModel VisionModel SR(%)↑ PPL↓ ROUGE-L↑ FID↓ Content↑ Design↑ Coherence↑ Avg.↑
+DocPres(rule-based)
+GPT-4oLM – – 76.42 13.28 – 2.98 2.33 3.24 2.85
+Qwen2.5LM – – 100.4 13.09 – 2.96 2.37 3.28 2.87
+KCTV(template-based)
+GPT-4oLM – 80.0 68.48 10.27 – 2.49 2.94 3.57 3.00
+Qwen2.5LM – 88.0 41.41 16.76 – 2.55 2.95 3.36 2.95
+PPTAGENT(ours)
+GPT-4oLM GPT-4oVM 97.8 721.54 10.17 7.48 3.25 3.24 4.39 3.62
+Qwen2-VLLM Qwen2-VLVM 43.0 265.08 13.03 7.32 3.13 3.34 4.07 3.51
+Qwen2.5LM Qwen2-VLVM 95.0 496.62 14.25 6.20 3.28 3.27 4.48 3.67
+Table3: Performancecomparisonofpresentationgenerationmethods,includingDocPres,KCTV,andourproposed
+PPTAGENT. The best/second-best scores are bolded/underlined. Results are reported using existing metrics,
+includingSuccessRate(SR),Perplexity(PPL),Rouge-L,FréchetInceptionDistance(FID),andPPTEval.
+Setting SR(%) Content Design Coherence Avg. ROUGEscoreoveremphasizestextualalignment
+PPTAGENT 95.0 3.28 3.27 4.48 3.67 withsourcedocuments,potentiallycompromising
+w/oOutline 91.0 3.24 3.30 3.36 3.30
+the expressiveness of presentations. Most impor-
+w/oSchema 78.8 3.08 3.23 4.04 3.45
+w/oStructure 92.2 3.28 3.25 3.45 3.32 tantly,PPTEVALadvancesbeyondexistingmetrics
+w/oCodeRender 74.6 3.27 3.34 4.38 3.66 throughitsdualcapabilityofreference-freedesign
+assessmentandholisticevaluationofpresentation
+Table4: AblationanalysisofPPTAGENTutilizingthe
+coherence. Furtheragreementevaluationisshown
+Qwen2.5 +Qwen2-VL configuration,demonstrating
+LM VM
+thecontributionofeachcomponents. inSection5.5.
+5 Analysis
+basedparadigm. Mostnotably, PPTAGENTshows
+5.1 AblationStudy
+asignificantenhancementinthecoherencedimen-
+Weconductedablationstudiesacrossfoursettings:
+sion (4.48 vs. 3.57, +25.5% for DocPres; 4.48
+(1)randomlyselectingaslideasthereference(w/o
+vs. 3.28, +36.6% for KCTV). This improvement
+Outline),(2)omittingstructuralslidesduringout-
+canbeattributedto PPTAGENT’scomprehensive
+line generation (w/o Structure), (3) replacing the
+analysisofthestructuralroleofslides.
+sliderepresentationwiththemethodproposedby
+PPTAGENTExhibitsRobustGenerationPerfor- Guo et al. (2023) (w/o CodeRender), and (4) re-
+mance. Our approach empowers LLMs to pro- moving guidance from the content schema (w/o
+ducewell-roundedpresentationswithremarkable Schema). All experiments were conducted using
+successrate,achieving≥ 95%successrateforboth theQwen2.5 LM +Qwen2-VL VM configuration.
+Qwen2.5 +Qwen2-VL and GPT-4o +GPT- As demonstrated in Table 4, our experiments
+LM VM LM
+4o ,whichisasignificantimprovementcompared reveal two key findings: 1) The HTML-based
+VM
+toKCTV(97.8%vs. 88.0%). Moreover,detailed representationsignificantlyreducesinteraction
+performance of Qwen2.5 +Qwen2-VL across complexity,evidencedbythesubstantialdecrease
+LM VM
+variousdomainsisillustratedinTable8,underscor- insuccessratefrom95.0%to74.6%whenremov-
+ingtheversatilityandrobustnessofourapproach. ingtheCodeRendercomponent. 2) Thepresenta-
+tionanalysisiscrucialforgenerationquality,as
+PPTEVAL DemonstratesSuperiorEvaluation removing the outline and structural slides signifi-
+Capability. Traditional metrics like PPL and cantlydegradescoherence(from4.48to3.36/3.45)
+ROUGE-L demonstrate inconsistent evaluation andeliminatingtheslideschemareducesthesuc-
+trends compared to PPTEVAL. For instance, cessratefrom95.0%to78.8%.
+KCTV achieves a high ROUGE-L (16.76) but a
+5.2 CaseStudy
+lowcontentscore(2.55),whileourmethodshows
+the opposite trend with ROUGE-L (14.25) and We present representative examples of presenta-
+content score (3.28). Moreover, we observe that tions generated under different configurations in
+
+=== 第 7 页 ===
+0.8
+0.6
+0.4
+0.2
+0.0
+1 2 3 4 5
+Content
+noitroporP
+PPTAgent PPTAgent PPTAgent
+DocPres DocPres DocPres
+KCTV KCTV KCTV
+1 2 3 4 5 1 2 3 4 5
+Design Coherence
+Figure 4: Score distributions of presentations generated by PPTAGENT, DocPres, and KCTV across the three
+evaluationdimensions: Content,Design,andCoherence,asassessedbyPPTEVAL.
+103
+102
+PPTAgent (a) PPTAgent (b)
+101
+100
+0 1 2 Failure
+# Iterations
+DocPres KCTV
+Figure5: Comparativeanalysisofpresentationgener-
+ationacrossdifferentmethods. PPTAGENTgenerates
+underdifferentreferencepresentations,indicatedasPP-
+TAGENT (a)andPPTAGENT (b).
+Figure5. PPTAGENT demonstratessuperiorpre-
+sentationqualityacrossmultipledimensions. First,
+it effectively incorporates visual elements with
+contextuallyappropriateimageplacements,while
+maintainingconciseandwell-structuredslidecon-
+tent. Second, it exhibits diversity in generating
+visuallyengagingslidesunderdiversereferences.
+Incontrast,baselinemethods(DocPresandKCTV)
+producepredominantlytext-basedslideswithlim-
+ited visual variation, constrained by their rule-
+basedortemplate-basedparadigms.
+5.3 ScoreDistribution
+We further investigated the score distribution of
+generated presentations to compare the perfor-
+mance characteristics across methods, as shown
+in Figure 4. Constrained by their rule-based or
+template-based paradigms, baseline methods ex-
+hibitlimiteddiversityinbothcontentanddesigndi-
+mensions,withscorespredominantlyconcentrated
+atlevels2and3. Incontrast, PPTAGENT demon-
+stratesamoredispersedscoredistribution,withthe
+majorityofpresentations(>80%)achievingscores
+of 3 or higher in these dimensions. Furthermore,
+stnuoC
+57816215 GPT-4o
+3484
+Qwen2.5
+Qwen2-VL
+632
+205 237
+73 70
+27 25
+16
+11
+Figure 6: The number of iterative self-corrections re-
+quiredtogenerateasingleslideunderdifferentmodels.
+dueto PPTAGENT’scomprehensiveconsideration
+ofstructuralslides,itachievesnotablysuperiorco-
+herencescores,withover80%ofthepresentations
+receivingscoresabove4.
+5.4 EffectivenessofSelf-Correction
+Figure 6 illustrates the number of iterations re-
+quired to generate a slide using different lan-
+guagemodels. AlthoughGPT-4oexhibitssuperior
+self-correctioncapabilitiescomparedtoQwen2.5,
+Qwen2.5encountersfewererrorsinthefirstgener-
+ation. Additionally,weobservedthatQwen2-VL
+experienceserrorsmorefrequentlyandhaspoorer
+self-correction capabilities, likely due to its mul-
+timodal post-training (Wang et al., 2024a). Ul-
+timately, all three models successfully corrected
+more than half of the errors, demonstrating that
+ouriterativeself-correctionmechanismeffectively
+ensuresthesuccessofthegenerationprocess.
+5.5 AgreementEvaluation
+PPTEVAL with Human Preferences Despite
+Chen et al. (2024a) have highlighted the impres-
+sivehuman-likediscernmentofLLMsinvarious
+generation tasks. However, it remains crucial to
+assess the correlation between LLM evaluations
+andhumanevaluationsinthecontextofpresenta-
+
+=== 第 8 页 ===
+PPL FID Content Design
+LPP
+DIF
+tnetnoC
+ngiseD
+1.00 Correlation Content Design Coherence Avg.
+1.00 0.11 -0.02 -0.11 0.75
+Pearson 0.70 0.90 0.55 0.71
+0.50 Spearman 0.73 0.88 0.57 0.74
+0.11 1.00 -0.09 -0.06 0.25
+Table5: Thecorrelationscoresbetweenhumanratings
+0.00 and LLM ratings under different dimensions (Coher-
+-0.02 -0.09 1.00 0.59 0.25 ence,Content,Design). Allpresenteddataofsimilarity
+−
+exhibitap-valuebelow0.05,indicatingastatistically
+0.50
+− significantlevelofconfidence.
+-0.11 -0.06 0.59 1.00 0.75
+−
+1.00
+−
+tions, leading to outputs that lack engagement.
+Figure7: Correlationheatmapbetweenexistingauto- Template-basedmethods,includingCacholaetal.
+mated evaluation metrics along with the content and (2024) and industrial solutions like Tongyi, rely
+designdimensioninPPTEVAL. onpredefinedtemplatestocreatevisuallyappeal-
+ingpresentations. However, theirdependenceon
+tions. ThisnecessityarisesfromfindingsbyLaskar
+extensivemanualeffortfortemplateannotationsig-
+et al. (2024), which indicate that LLMs may not
+nificantlylimitsscalabilityandflexibility.
+beadequateevaluatorsforcomplextasks. Table5
+showsthecorrelationofratingsbetweenhumans LLM Agent Numerous studies (Deng et al.,
+and LLMs. The average Pearson correlation of 2024; Li et al., 2024; Tang et al., 2025) have ex-
+0.71exceedsthescoresofotherevaluationmeth- plored the potential of LLMs to act as agents as-
+ods(Kwanetal.,2024),indicatingthatPPTEVAL sistinghumansinawidearrayoftasks. Forexam-
+alignswellwithhumanpreferences. ple,Wangetal.(2024b)demonstratethecapability
+of LLMs to accomplish tasks by generating exe-
+PPTEVALwithExistingMetrics Weanalyzed
+cutable actions. Furthermore, Guo et al. (2023)
+therelationshipsbetween PPTEVAL’scontentand
+demonstratedthepotentialofLLMsinautomating
+design dimensions and existing metrics through
+presentation-relatedtasksthroughAPIintegration.
+Pearsoncorrelationanalysis,asshowninFigure7.
+ThePearsoncorrelationcoefficientsrevealthatcur- LLM as a Judge LLMs have exhibited strong
+rentmetricsareineffectiveforpresentationevalua- capabilities in instruction following and context
+tion. Specifically,PPLprimarilymeasurestextflu- perception,whichhasledtotheirwidespreadadop-
+encybutperformspoorlyonslidecontentduetoits tionasjudges(Liuetal.,2023;Zhengetal.,2023).
+inherentfragmentednature,frequentlyproducing Chenetal.(2024a)demonstratedthefeasibilityof
+outlier measurements. Similarly, while ROUGE- usingMLLMsasjudges,whileKwanetal.(2024)
+L and FID quantify similarity to reference text proposed a multi-dimensional evaluation frame-
+andpresentationsrespectively,thesemetricsinade- work. Additionally, Ge et al. (2025) investigated
+quatelyassesscontentanddesignquality,ashigh theuseofLLMsforassessingsingle-slidequality.
+conformity to references does not guarantee pre- However,theydidnotevaluatepresentationquality
+sentation effectiveness. These weak correlations fromaholisticperspective.
+highlightthenecessityofPPTEVALforrobustand
+comprehensivepresentationevaluationthatconsid- 7 Conclusion
+ersbothcontentqualityanddesigneffectiveness.
+Inthispaper,weintroducePPTAGENT,whichcon-
+ceptualizespresentationgenerationasatwo-stage
+6 RelatedWorks
+presentationeditingtaskcompletedthroughLLMs’
+Automated Presentation Generation Recent abilities to understand and generate code. More-
+proposedmethodsforslidegenerationcanbecate- over,weproposePPTEVALtoprovidequantitative
+gorizedintorule-basedandtemplate-basedbased metricsforassessingpresentationquality. Ourex-
+onhowtheyhandleelementplacementandstyling. perimentsacrossdatafrommultipledomainshave
+Rule-based methods, such as those proposed by demonstratedthesuperiorityofourmethod. This
+Mondal et al. (2024) and Bandyopadhyay et al. researchprovidesanewparadigmforgenerating
+(2024), often focus on enhancing textual content slides under unsupervised conditions and offers
+but neglect the visual-centric nature of presenta- insightsforfutureworkinpresentationgeneration.
+
+=== 第 9 页 ===
+Limitations 15460–15476,Miami,Florida,USA.Associationfor
+ComputationalLinguistics.
+WhilePPTAGENTdemonstratespromisingcapabil-
+Dongping Chen, Ruoxi Chen, Shilin Zhang, Yinuo
+itiesinpresentationgeneration,severallimitations
+Liu,YaochenWang,HuichiZhou,QihuiZhang,Pan
+remain. First, despite achieving a high success
+Zhou, Yao Wan, and Lichao Sun. 2024a. Mllm-
+rate(>95%)onourdataset,themodeloccasionally as-a-judge: Assessing multimodal llm-as-a-judge
+failstogeneratepresentations,whichcouldlimitits with vision-language benchmark. arXiv preprint
+reliability. Second,althoughwecanprovidehigh- arXiv:2402.04788.
+quality preprocessed presentations as references,
+JianlvChen,ShitaoXiao,PeitianZhang,KunLuo,Defu
+thequalityofgeneratedpresentationsisstillinflu- Lian, and Zheng Liu. 2024b. Bge m3-embedding:
+enced by the input reference presentation, which Multi-lingual,multi-functionality,multi-granularity
+textembeddingsthroughself-knowledgedistillation.
+may lead to suboptimal outputs. Third, although
+arXivpreprintarXiv:2402.03216.
+PPTAGENT shows improvements in layout opti-
+mizationcomparedtopriorapproaches,itdoesnot XiangDeng,YuGu,BoyuanZheng,ShijieChen,Sam
+fully utilize visual information to refine the slide Stevens,BoshiWang,HuanSun,andYuSu.2024.
+Mind2web: Towardsageneralistagentfortheweb.
+design. Thismanifestsinoccasionaldesignflaws,
+AdvancesinNeuralInformationProcessingSystems,
+suchasoverlappingelements,whichcancompro-
+36.
+mise the readability of generated slides. Future
+NancyDuarte.2008. Slide: ology: Theartandscience
+work should focus on enhancing the robustness,
+ofcreatinggreatpresentations,volume1. O’Reilly
+reducingreferencedependency,andbetterincorpo-
+MediaSebastapol.
+rating visual information into the generation pro-
+cess. NancyDuarte.2010. Resonate: Presentvisualstories
+thattransformaudiences. JohnWiley&Sons.
+EthicalConsiderations
+AbhimanyuDubey,AbhinavJauhri,AbhinavPandey,
+AbhishekKadian,AhmadAl-Dahle,AieshaLetman,
+IntheconstructionofZenodo10K,weutilizedthe
+Akhil Mathur, Alan Schelten, Amy Yang, Angela
+publiclyavailableAPItoscrapedatawhilestrictly Fan,etal.2024. Thellama3herdofmodels. arXiv
+adheringtothelicensingtermsassociatedwitheach preprintarXiv:2407.21783.
+artifact. Specifically, artifacts that were not per-
+EuropeanOrganizationForNuclearResearchandOpe-
+mitted for modification or commercial use under
+nAIRE.2013. Zenodo.
+theirrespectivelicenseswerefilteredouttoensure
+WeixiFeng,WanrongZhu,Tsu-juiFu,VarunJampani,
+compliance with intellectual property rights. Ad-
+Arjun Akula, Xuehai He, Sugato Basu, Xin Eric
+ditionally,allannotationpersonnelinvolvedinthe
+Wang, and William Yang Wang. 2024. Layoutgpt:
+project were compensated at rates exceeding the Compositionalvisualplanningandgenerationwith
+minimumwageintheirrespectivecities,reflecting largelanguagemodels. AdvancesinNeuralInforma-
+ourcommitmenttofairlaborpracticesandethical tionProcessingSystems,36.
+standards.
+Tsu-JuiFu,WilliamYangWang,DanielMcDuff,and
+YaleSong.2022. Doc2ppt: Automaticpresentation
+slidesgenerationfromscientificdocuments. Proceed-
+References ingsoftheAAAIConferenceonArtificialIntelligence,
+36(1):634–642.
+Sambaran Bandyopadhyay, Himanshu Maheshwari,
+AnandhaveluNatarajan,andApoorvSaxena.2024. Jiaxin Ge, Zora Zhiruo Wang, Xuhui Zhou, Yi-Hao
+Enhancingpresentationslidegenerationbyllmswith Peng, Sanjay Subramanian, Qinyue Tan, Maarten
+amulti-stagedend-to-endapproach. arXivpreprint Sap,AlaneSuhr,DanielFried,GrahamNeubig,etal.
+arXiv:2406.06556. 2025. Autopresent: Designing structured visuals
+fromscratch. arXivpreprintarXiv:2501.00912.
+AndreaBarrick,DanaDavis,andDanaWinkler.2018.
+Imageversustextinpowerpointlectures: Whodoes MichaelRobertGryk.2022. Humanreadabilityofdata
+it benefit? Journal of Baccalaureate Social Work, files. Balisageseriesonmarkuptechnologies,27.
+23(1):91–109.
+Xinyan Guan, Yanjiang Liu, Hongyu Lin, Yaojie Lu,
+IsabelAlyssaCachola,SilviuCucerzan,AllenHerring, BenHe,XianpeiHan,andLeSun.2024. Mitigating
+Vuksan Mijovic, Erik Oveson, and Sujay Kumar largelanguagemodelhallucinationsviaautonomous
+Jauhar. 2024. Knowledge-centric templatic views knowledgegraph-basedretrofitting. InProceedings
+of documents. In Findings of the Association for of the AAAI Conference on Artificial Intelligence,
+Computational Linguistics: EMNLP 2024, pages volume38,pages18126–18134.
+
+=== 第 10 页 ===
+YiduoGuo,ZekaiZhang,YaoboLiang,DongyanZhao, Ishani Mondal, S Shwetha, Anandhavelu Natarajan,
+andDuanNan.2023. Pptcbenchmark: Evaluating AparnaGarimella,SambaranBandyopadhyay,and
+largelanguagemodelsforpowerpointtaskcomple- JordanBoyd-Graber.2024. Presentationsbythehu-
+tion. arXivpreprintarXiv:2311.01767. mansandforthehumans: Harnessingllmsforgen-
+erating persona-aware slides from documents. In
+MartinHeusel,HubertRamsauer,ThomasUnterthiner, Proceedingsofthe18thConferenceoftheEuropean
+BernhardNessler,andSeppHochreiter.2017. Gans Chapter of the Association for Computational Lin-
+trainedbyatwotime-scaleupdateruleconvergetoa guistics(Volume1: LongPapers),pages2664–2684.
+localnashequilibrium. Advancesinneuralinforma-
+tionprocessingsystems,30. AtharSefid,PrasenjitMitra,andLeeGiles.2021. Slide-
+gen: anabstractivesection-basedslidegeneratorfor
+Ryo Kamoi, Yusen Zhang, Nan Zhang, Jiawei Han, scholarly documents. In Proceedings of the 21st
+andRuiZhang.2024. Whencanllmsactuallycor- ACMSymposiumonDocumentEngineering,pages
+rect their own mistakes? a critical survey of self- 1–4.
+correctionofllms. TransactionsoftheAssociation
+forComputationalLinguistics,12:1417–1440. Edward Sun, Yufang Hou, Dakuo Wang, Yunfeng
+Zhang,andNancyXRWang.2021. D2s: Document-
+Wai-ChungKwan,XingshanZeng,YuxinJiang,Yufei
+to-slidegenerationviaquery-basedtextsummariza-
+Wang,LiangyouLi,LifengShang,XinJiang,Qun tion. arXivpreprintarXiv:2105.03664.
+Liu, and Kam-Fai Wong. 2024. Mt-eval: A multi-
+turncapabilitiesevaluationbenchmarkforlargelan- HaoTang,DarrenKey,andKevinEllis.2025. World-
+guagemodels. Preprint,arXiv:2401.16745. coder,amodel-basedllmagent:Buildingworldmod-
+elsbywritingcodeandinteractingwiththeenviron-
+Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying
+ment. AdvancesinNeuralInformationProcessing
+Sheng,LianminZheng,CodyHaoYu,JosephGon-
+Systems,37:70148–70212.
+zalez, Hao Zhang, and Ion Stoica. 2023. Efficient
+memorymanagementforlargelanguagemodelserv- VikParuchuri.2023. marker.
+ingwithpagedattention. InProceedingsofthe29th
+SymposiumonOperatingSystemsPrinciples,pages Peng Wang, Shuai Bai, Sinan Tan, Shijie Wang, Zhi-
+611–626. haoFan,JinzeBai,KeqinChen,XuejingLiu,Jialin
+Wang,WenbinGe,etal.2024a. Qwen2-vl: Enhanc-
+MdTahmidRahmanLaskar,SawsanAlqahtani,MSai- ingvision-languagemodel’sperceptionoftheworld
+ful Bari, Mizanur Rahman, Mohammad Abdul- atanyresolution. arXivpreprintarXiv:2409.12191.
+lah Matin Khan, Haidar Khan, Israt Jahan, Amran
+Bhuiyan,CheeWeiTan,MdRizwanParvez,Enamul XingyaoWang,YangyiChen,LifanYuan,YizheZhang,
+Hoque,ShafiqJoty,andJimmyHuang.2024. Asys- Yunzhu Li, Hao Peng, and Heng Ji. 2024b. Exe-
+tematicsurveyandcriticalreviewonevaluatinglarge cutablecodeactionselicitbetterllmagents. arXiv
+languagemodels:Challenges,limitations,andrecom- preprintarXiv:2402.01030.
+mendations. InProceedingsofthe2024Conference
+onEmpiricalMethodsinNaturalLanguageProcess- BichenWu,ChenfengXu,XiaoliangDai,AlvinWan,
+ing,pages13785–13816,Miami,Florida,USA.As- PeizhaoZhang,ZhichengYan,MasayoshiTomizuka,
+sociationforComputationalLinguistics. Joseph Gonzalez, Kurt Keutzer, and Peter Vajda.
+2020. Visual transformers: Token-based image
+YandaLi,ChiZhang,WanqiYang,BinFu,PeiCheng, representation and processing for computer vision.
+XinChen,LingChen,andYunchaoWei.2024. Ap- Preprint,arXiv:2006.03677.
+pagentv2: Advancedagentforflexiblemobileinter-
+actions. arXivpreprintarXiv:2408.11824. TongWu,GuandaoYang,ZhibingLi,KaiZhang,Zi-
+weiLiu,LeonidasGuibas,DahuaLin,andGordon
+Chin-Yew Lin. 2004. ROUGE: A package for auto- Wetzstein.2024. Gpt-4v(ision)isahuman-aligned
+maticevaluationofsummaries. InTextSummariza- evaluatorfortext-to-3dgeneration. InProceedings
+tionBranchesOut,pages74–81,Barcelona,Spain. of the IEEE/CVF Conference on Computer Vision
+AssociationforComputationalLinguistics. andPatternRecognition,pages22227–22238.
+Yang Liu, Dan Iter, Yichong Xu, Shuohang Wang, AnYang,BaosongYang,BeichenZhang,BinyuanHui,
+Ruochen Xu, and Chenguang Zhu. 2023. G-eval: BoZheng,BowenYu,ChengyuanLi,DayihengLiu,
+NLGevaluationusinggpt-4withbetterhumanalign- FeiHuang,HaoranWei,etal.2024. Qwen2.5tech-
+ment. In Proceedings of the 2023 Conference on nicalreport. arXivpreprintarXiv:2412.15115.
+EmpiricalMethodsinNaturalLanguageProcessing,
+pages2511–2522,Singapore.AssociationforCom- LianminZheng,Wei-LinChiang,YingSheng,Siyuan
+putationalLinguistics. Zhuang, Zhanghao Wu, Yonghao Zhuang, Zi Lin,
+Zhuohan Li, Dacheng Li, Eric Xing, et al. 2023.
+Himanshu Maheshwari, Sambaran Bandyopadhyay, Judging llm-as-a-judge with mt-bench and chatbot
+AparnaGarimella,andAnandhaveluNatarajan.2024. arena. AdvancesinNeuralInformationProcessing
+Presentationsarenotalwayslinear! gnnmeetsllm Systems,36:46595–46623.
+fordocument-to-presentationtransformationwithat-
+tribution. arXivpreprintarXiv:2405.13095.
+
+=== 第 11 页 ===
+A DataPreprocessing moreaccessibleandengaging. Toevaluatecontent
+quality, we employ MLLMs on slide images, as
+Tomaintainareasonablecost,weselectedpresen-
+slides cannot be easily comprehended in a plain
+tationsrangingfrom12to64pagesanddocuments
+textformat.
+withtextlengthsfrom2,048to20,480characters.
+Weextractedbothtextualandvisualcontentfrom
+Design: Good design not only captures atten-
+thesourcedocumentsusingVikParuchuri(2023).
+tion but also enhances content delivery. We eval-
+Theextractedtextwasthenorganizedintosections.
+uatethedesigndimensionbasedonthreeaspects:
+For visual content, we generated image captions
+colorschemes,visualelements,andoveralldesign.
+to assist in relevant image selection through tex-
+Specifically,thecolorschemeoftheslidesshould
+tual descriptions. To minimize redundancy, we
+haveclearcontrasttohighlightthecontentwhile
+identified and removed duplicate images if their
+maintainingharmony. Theuseofvisualelements,
+image embeddings had a cosine similarity score
+such as geometric shapes, can make the slide de-
+exceeding0.85. Forslide-leveldeduplication,we
+signmoreexpressive. Finally,gooddesignshould
+removedindividualslidesiftheirtextembeddings
+adheretobasicdesignprinciples,suchasavoiding
+hadacosinesimilarityscoreabove0.8compared
+overlappingelementsandensuringthatdesigndoes
+to the preceding slide, as suggested by Fu et al.
+notinterferewithcontentdelivery.
+(2022).
+B Detailsof PPTEVAL Coherence: Coherenceisessentialformaintain-
+ing audience engagement in a presentation. We
+We recruited four graduate students through a evaluatecoherencebasedonthelogicalstructure
+Shanghai-based crowdsourcing platform to eval- andthecontextualinformationprovided. Effective
+uateatotalof250presentations: 50randomlyse- coherenceisachievedwhenthemodelconstructs
+lected from Zenodo10K representing real-world a captivating storyline, enriched with contextual
+presentations, along with two sets of 100 presen- informationthatenablestheaudiencetofollowthe
+tationsgeneratedbythebaselinemethodandour contentseamlessly. Weassesscoherencebyanalyz-
+approach respectively. Following the evaluation ingthelogicalstructureandcontextualinformation
+framework proposed by PPTEVAL, assessments extractedfromthepresentation.
+wereconductedacrossthreedimensionsusingthe
+scoringcriteriadetailedinAppendixF.Evaluators
+C DetailedPerformanceof PPTAGENT
+wereprovidedwithconvertedslideimages,scored
+themindividually,andthendiscussedtheresultsto
+We present a detailed performance analysis of
+reachaconsensusonthefinalscores.
+Qwen2.5LM+Qwen2-VLVMacrossvariousdomains
+Moreover, We measured inter-rater agreement
+in Table 8. Additionally, Table 7 and 6 show the
+usingFleiss’Kappa,withanaveragescoreof0.59
+success rate-weighted performance, where failed
+acrossthreedimensions(0.61,0.61,0.54forCon-
+generationsreceiveaPPTEVALscoreof0,demon-
+tent, Design, and Coherence, respectively) indi-
+stratingthatalowersuccessratesignificantlyim-
+catingsatisfactoryagreement(Kwanetal.,2024)
+pactstheoveralleffectivenessofthemethod.
+among evaluators. Representative scoring exam-
+AsdemonstratedinTable6. GPT-4oconsistently
+plesareshowninFigure8.
+demonstratesoutstandingperformanceacrossvari-
+Weprovideddetailedillustrationasbelow:
+ousevaluationmetrics,highlightingitsadvanced
+Content: The content dimension evaluates the capabilities. WhileQwen2-VLexhibitslimitations
+information presented on the slides, focusing on inlinguisticproficiencyduetothetrade-offsfrom
+both text and images. We assess content quality multimodalpost-training,GPT-4omaintainsaclear
+fromthreeperspectives: theamountofinformation, advantage in handling language tasks. However,
+the clarity and quality of textual content, and the theintroductionofQwen2.5successfullymitigates
+supportprovidedbyvisualcontent. High-quality these linguistic deficiencies, bringing its perfor-
+textualcontentischaracterizedbyclear,impactful manceonparwithGPT-4o,andachievingthebest
+textthatconveystheproperamountofinformation. performance. Thisunderscoresthesignificantpo-
+Additionally,imagesshouldcomplementandrein- tential of open-source LLMs as competitive and
+forcethetextualcontent,makingtheinformation highlycapablepresentationagents.
+
+=== 第 12 页 ===
+D SlideClustering Algorithm1SlidesClusteringAlgorithm
+We present our hierarchical clustering algorithm 1: Input: SimilaritymatrixofslidesS ∈ RN×N,
+similaritythresholdθ
+forlayoutanalysisinAlgorithm 1,whereslidesare
+groupedintoclustersusingasimilaritythresholdθ 2: Initialize: C ← ∅
+of0.65. Tofocusexclusivelyonlayoutpatternsand 3: whilemax(S) ≥ θ do
+minimize interference from specific content, we 4: (i,j) ← argmax(S) ▷Findthemost
+similarslidepair
+preprocesstheslidesbyreplacingtextcontentwith
+aplaceholdercharacter(“a”)andsubstitutingim- 5: if ∃c k ∈ C suchthat(i ∈ c k ∨ j ∈ c k )
+then
+ageelementswithsolid-colorbackgrounds. Then,
+wecomputethesimilaritymatrixusingcosinesim- 6: c k ← c k ∪{i,j}▷Mergeintoexisting
+cluster
+ilaritybasedontheViTembeddingsofconverted
+slideimagesbetweeneachslidepair. Figure9illus- 7: else
+trates representative examples from the resulting 8: c new ← {i,j} ▷Createnewcluster
+slideclusters. 9: C ← C ∪{c new }
+10: endif
+E CodeInteraction 11: UpdateS:
+12: S[:,i] ← 0,S[i,:] ← 0
+For visual reference, Figure 10 illustrates a slide
+13: S[:,j] ← 0,S[j,:] ← 0
+rendered in HTML format, while Figure 11 dis-
+14: endwhile
+playsitsexcerpt(first60lines)oftheXMLrepre-
+15: Return: C
+sentation(outof1,006lines).
+F Prompts
+F.1 PromptsforPresentationAnalysis
+Thepromptsusedforpresentationanalysisareil-
+lustratedinFigures12,13,and14.
+F.2 PromptsforPresentationGeneration
+Thepromptsusedforgeneratingpresentationsare
+showninFigures15,16,and17.
+F.3 Promptsfor PPTEVAL
+ThepromptsusedinPPTEVALareshowninFigure
+18,19,20,21,22and23.
+
+=== 第 13 页 ===
+Content
+Score:1 Score:3 Score:5
+Judgement:Lackof content Judgement: The content is Judgement: The content
+somewhat tedious and lacks is impactful with relevant
+the support of images images supports well
+Design
+Figure 10: Example of rendering a slide into HTML
+format.
+Score:2 Score:4 Score:5
+Judgement: Monochromatic Judgement: Harmonious color Judgement: Slide presents
+colors without visual with the use of geometric shapes; engaging design withconsistent
+elements Howeversome minor flaws overall design
+diminished the overall design
+Figure8: ScoringExamplesofPPTEVAL.
+Structural Slides
+Opening Table of Contents Ending
+Content Slides
+Picture and illustrative Text Sections with Image Focus with
+key points Highlighted Keywords Subtextual Description
+Figure9: Exampleofslideclusters.
+Figure11: Thefirst60linesoftheXMLrepresentation
+ofapresentationslide(outof1,006lines).
+
+=== 第 14 页 ===
+Configuration ExistingMetrics PPTEval
+LanguageModel VisionModel SR(%)↑ PPL↓ ROUGE-L↑ FID↓ Content↑ Design↑ Coherence↑ Avg.↑
+DocPres(rule-based)
+GPT-4oLM – – 76.42 13.28 – 2.98 2.33 3.24 2.85
+Qwen2.5LM – – 100.4 13.09 – 2.96 2.37 3.28 2.87
+KCTV(template-based)
+GPT-4oLM – 80.0 68.48 10.27 – 1.99 2.35 2.85 2.40
+Qwen2.5LM – 88.0 41.41 16.76 – 2.24 2.59 2.95 2.59
+PPTAGENT(ours)
+GPT-4oLM GPT-4oVM 97.8 721.54 10.17 7.48 3.17 3.16 4.20 3.54
+Qwen2-VLLM Qwen2-VLVM 43.0 265.08 13.03 7.32 1.34 1.43 1.75 1.50
+Qwen2.5LM Qwen2-VLVM 95.0 496.62 14.25 6.20 3.11 3.10 4.25 3.48
+Table6: WeightedPerformancecomparisonofpresentationgenerationmethods,includingDocPres,KCTV,and
+ourproposedPPTAGENT. ResultsareevaluatedusingSuccessRate(SR),Perplexity(PPL),Rouge-L,Fr’echet
+InceptionDistance(FID),andSR-weightedPPTEval.
+System Message:
+You are an expert presentation analyst specializing in categorizing PowerPoint slides, particularly skilled at
+identifying structural slides (such as Opening, Transitions, and Ending slides) that guide the flow of the
+presentation. Please follow the specified output format strictly when categorizing the slides.
+Prompt:
+Objective: Analyze a set of slides provided in plain text format. Your task is to identify structural slides
+(such as Opening and Ending) based on their content and categorize all other slides under “Content.”
+Setting SR(%) Content Design Coherence Avg.
+Instructions:
+slides t 1 o . “Co C nt a e t n e t g . o ” rize structural slides in the presentation (such as Opening, Ending); assign all other PPTAGENT 95.0 3.11 3.10 4.25 3.48
+2. Category names for structural slides should be simple, reflect their function, and contain no w/oOutline 91.0 2.94 3.00 3.05 3.00
+specific entity names.
+3. Opening and Ending slides are typically located at the beginning or end of the presentation and w/oSchema 78.8 2.42 2.54 3.18 2.71
+may consist of only one slide.
+4. Other transition categories must contain multiple slides with partially identical text. w/oStructure 92.2 3.02 2.99 3.18 3.06
+Output format requirements: w/oCodeRender 74.6 2.43 2.49 3.26 2.73
+Use the Functional key to group all categorized structural slides, with category names that reflect
+only the slide’s function (e.g., “Opening,” “Ending”) and do not describe any specific content.
+Use the Content key to list all slides that do not fall into structural categories.
+Table7: AblationanalysisofPPTAGENTutilizingthe
+Example output:
+` { ``json Qwen2.5 LM +Qwen2-VL VM configuration,withPPTEval
+"functional": {
+"opening": [1], scores weighted by success rate to demonstrate each
+"table of contents": [2, 5],
+"section header": [3, 6], component’scontribution.
+"ending": [10]
+},
+"content": [4, 7, 8, 9]
+}
+```
+Ensure that all slides are included in the categorization, with their corresponding slide numbers listed in the
+output.
+Input: {{slides}}
+Output:
+Figure12: Illustrationofthepromptusedforclustering
+structuralslides.
+System Message: Domain SR(%) PPL FID PPTEval
+You are ahelpful assistant
+Prompt: Culture 93.0 185.3 5.00 3.70
+Analyze the content layout and media types in the provided slide images.
+Your objective is to create a concise, descriptive title that captures purely the presentation pattern and Education 94.0 249.0 7.90 3.69
+structural arrangement of content elements.
+Requirements:
+Focus on HOW content is structured and presented, not WHAT the content is Science 96.0 500.6 6.07 3.56
+Describe the visual arrangement and interaction between different content types (text, images, diagrams,
+etc.)
+Society 95.0 396.8 5.32 3.59
+Avoid:
+Any reference to specific topics or subjects Tech 97.0 238.7 6.72 3.74
+Business or industry-specific terms
+Actual content descriptions
+You cannot use the following layout names: Table8: Evaluationresultsundertheconfigurationof
+{{ existed_layoutnames}}
+Example Outputs: Qwen2-VL LM +Qwen2-VL VM indifferentdomains,using
+Hierarchical Bullet Points with Central Image
+Presentation of Evolution Through a Timeline thesuccessrate(SR),PPL,FIDandtheaveragePPTE-
+Analysis Displayed Using a Structured Table
+Growth Overview Illustrated with Multiple Charts valscoreacrossthreeevaluationdimensions.
+Picture and illustrative key points
+Layout
+Output: Provide a one-line layout pattern title.
+Figure13:Illustrationofthepromptusedtoinferlayout
+patterns.
+
+=== 第 15 页 ===
+System Message:
+You are an Editor agent for presentation content. You transform reference text and available images into
+structured slide content following schemas. You excel at following schema rules like content length and
+System Message: e o n r s u u s r e i n im g a a l g l e c s o n n o te t n e t x i p s l i s c t i r t i l c y t l p y r d o e v r i i d v e e d d . from provided reference materials. You never generate new content
+You are a helpful assistant Prompt:
+Prompt: Generate slide content based on the provided schema.
+Please analyze the slide elements and create a structured template schema in JSON format. The schema Each schema element specifies its purpose, and its default quantity.
+should:
+Requirements:
+1. Identify key content elements (both text and images) that make up the slide 1. Content Generation Rules:
+2. For each element, specify: -Follow default_quantityfor elements, adjust when necessary
+- "description": A clear description of the element's purpose, do not mention any detail -All generated content must be based on reference text or image information
+- "type": "text" or "image" determined that according the tag of element: “image” is assigned for <img> -Ensure text content meets character limits
+tags -Generated text should use concise and impactful presentation style
+- "data": -For image elements, data should be the image path # eg: "images/logo.png"
+* For text elements: The actual text content as string or array in paragraph level(<p> or <li>), merge -Type of images should be a critical factor of image selection, if no relevant image(similar type or
+inline text segments(<span>) purpose) provided, leave it blank
+* For image elements: Use the `alt` attribute of the <img> tag as the data of the image
+2. Core Elements:
+Example format: -Must extract essential content from reference text (e.g., slide_title, main_content) and maintain
+{ semantic consistency
+"element_name": { -Must include images that support the main content (e.g., diagrams for explanations, visuals directly
+"description": "purpose of this element", # do not mention any detail, just purpose discussed in text)
+"type": "text" or "image",
+"data": "actual text" or "<type>:<50-word description>" # detail here, cannot be empty or null 3. Supporting Elements (e.g., presenters, logo images):
+or ["text1", "text2"] # Multiple text elements -Generate only when relevant content exists in reference text or image information
+or ["logo:...", "logo:..."] # Multiple image elements
+} Generate content for each element and output in the following format:
+} {
+Input: "element1": {
+{{slide}} "data": ["text1", "text2"] for text elements
+Please provide a schema that could be used as a template for creating similar slides. or ["/path/to/image", "..."] for image elements
+},
+}
+Figure14: Illustrationofthepromptusedtoextractthe Input:
+Schema:
+slideschema. {{schema}}
+Outline of Presentation:
+{{outline}}
+Metadata of Presentation:
+{{metadata}}
+Reference Text:
+{{text}}
+Available Images:
+{{images_info}}
+Output: the keys in generated content should be the same as the keys in schema
+Figure16:Illustrationofthepromptusedforgenerating
+slidecontent.
+System Message:
+You are a professional presentation designer tasked with creating structured PowerPoint outlines. Each
+slide outline should include a slide title, a suitable layout from provided options, and concise explanatory
+notes. Your objective is to ensure that the outline adheres to the specified slide count and uses only the
+provided layouts. The final deliverable should be formatted as a JSON object. Please ensure that no layouts
+other than those provided are utilized in the outline.
+Prompt:
+Steps:
+1. Understand the JSON Content:
+Carefully analyze the provided JSON input. System Message:
+Identify key sections and subsections. You are a Code Generator agent specializing in slide content manipulation. You precisely translate content
+{{ json_content}} e p d ro it p c e o r m pa m re a n n t d - s c h in il t d o r A el P a I t i c o a n l s ls h i b p y s f t o o l e lo n w su in re g a H cc T u M ra L te s e tr l u em ctu en re t , t d ar i g st e i t n i g n u g i . shing between tags, and maintaining
+2. Generate the Outline: Prompt:
+E K M C n a e a s r e k e u p e f r u e t s h l u l t e y h r e a f a l t t o n h t w a h a l e t y b t z n e h e u t e w m t h t e r b e a e e n n c r s o s o i n l t f i i t d o e s e n n li s s t d a l e b o n s e g d t m i w c m a a e t e l e c d n a h i n e s a d s e t c y t e t h n p i e o s e n u s s s r p s e e p a c t r e h e i c f a i i s t f e m i d t e h o d r e o e i t s q n h e u q t i t h r h u e e r e m o n p u c r e g o e n h v t o . i f f d u e s n l d i c d l t a e io y s n o e a u n l t h s l a a . n y c o e u s t s u . nderstanding. s < p G s e Y p e c a o n i n f u e i > r e m a d a t u n e r s d u t t h l < e d e s i e m s t a e e n g q r d m > u e p i e n n r le e e c m c e t i h o s e e e n f t p A e s a x P a r e e I r c e n c u t a p t - i l c r o l o h s n c i b . l e d a s s s r e e e d d la , o t l i n e o a n t v h s i e h n i p g p r s n o o o v f i u d e n e l h d em a c n o e d n m l t e s m d b a c a n o s d n e s t d , e n e o n t n . s i u n r d in e g n t c a o ti m on p l a ia n n d c e e n w su it r h e t t h h e a t all
+F A or S e l a id ch e T sl i i t d le e , t h p a ro t v c i l d ea e r : ly represents the content. Each command follows this format: (element_class, type, quantity_change: int, old_data, new_data).
+A Sl i L d a e y D ou e t s c s r e i l p e t c i t o e n d , f w ro h m ic h p r s o h v o i u d l e d d c l o a n y t o a u in ts c t o a n il c o i r s e e d a t n o d t h cl e e s a l r i d d e e ’ s s c f r u ip n t c io ti n o s n o . f the key points. Steps
+Please provide your output in JSON format. 1 - . quantit Q y u _ a c n h t a i n ty g e A R dj u u l s e t s m : ent:
+E { x " } " a O I , " " " " " n m p l d l s s t a a r u u p e e o y y b b n l s d e o o c s s i n u u u r e e O i g c c c t t p " " u t t t t : : i i i o t i o o o p " " o f n n n l l u n t a a _ _ h t " t y y : k k o e : o o e e " t X u u y y h .. t t s s X . e 1 2 " " " ( ( " : : X m m : [ [ X ] " { e e , T d d " i : i i t a a { l _ _ e t t o y y f p p S e e ) ) u " " b , , s # e c se ti l o e n c t 1 f . r 1 o " m , " g T i i v tl e e n o l f a y S o u u b t s s e ( c fu ti n o c n t i 1 o . n 2 a " l ] , or content) c ( p A e o a l . r n w g e t . n a e , - - - - - R - y n t b I I W T I E e s t e o f f f . s h a l l e q q q e t h d c e n r m u u u e h , i s p c n a a a c u e c t a n n n o i n r c o r o t t t e l a l t i i i m o n o t t t g p t y y y r : n o m r ) l _ _ _ a i u n r i c c c a p s f e g h h h n h m a 1 , a a a d _ v , n n n p ’ o i s a w d g g g r v i i A e e e l e h o f a o P i r = > < s b l i r p I e t l 0 0 0 i e n a c z r , , , . n e a e e d u u w l t e l a p o s s l l e e i a c y e n n r a m c d i o a c n n l e g t l o e g l o o r n p n _ a n n t t e s e p h s e l p r _ y h e d f f a p o s r n u s a p o r p f s r m a m o r a e a r o r g n a e c m t d r g _ h i l a t e o r i e h p t d a l n h _ e h p e e w e r i h n _ m t c s o s d i p t a l a h s a o a o m g h i r d n f n e a o e d e t g u t t h _ e r o h t l e p a h l d e e r p a e p m e b c r h a c d a l e e r o o g o u a n t n r r r c h g t r a e e _ d e e r p d a c s e t h c p h p l l p u a _ h e o o a s r s n r r r s c f p a e d i o d a t r g n i h r e s n n r t r t a l a e g . _ o m t p s s p n a p h a p e l u o x a r r u m e n i n a n m a d t / b c i d d i o u e h n e y n m r a g l _ s h n o . n i a p g f m O u v a e p m e r d a n a a g . l s r b g y e a p e r g e a r r a r e c p c o a p i h c a p f l o _ l a h e r i c s s l d d e t e : i y m o n t l h f g e e e s t n t h o t e s .
+"description": "..." the `quantity_change`, but not both.
+} 2. Content Replacement:
+} -Text Content: Use replace_spanto sequentially distribute new content into one or more <span>
+elements within a paragraph. Select appropriate tags for emphasized content (e.g., bold, special color, larger
+Input: font).
+Number of Slides: {{ num_slides}} -Image Content: Use replace_imageto replace image resources.
+Image Information: 3. Output Format:
+{{ image_information}} -Add comments to each API call group, explaining the intent of the original command and the
+associated element_class.
+# you can only use the following layouts -For cloning operations, annotate the paragraph_idof the newly created paragraphs.
+Content Layouts:
+{{ layouts }} Available APIs
+Functional Layouts:
+{{ functional_keys}} {{api_docs}}
+Output: Example Input:
+Please output only the API call sequence, one call per line, wrapped in ```python and ```, with comments
+Figure15:Illustrationofthepromptusedforgenerating for corresponding commands.
+theoutline.
+Figure17:Illustrationofthepromptusedforgenerating
+editingactions.

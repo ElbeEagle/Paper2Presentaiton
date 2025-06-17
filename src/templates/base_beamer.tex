@@ -1,0 +1,68 @@
+\documentclass[aspectratio=169]{beamer}
+
+% 主题设置
+\usetheme{Madrid}
+\usecolortheme{default}
+
+% 中文支持（可选，如果不需要可以注释掉）
+% \usepackage{xeCJK}
+% \setCJKmainfont{SimSun}
+
+% 数学包
+\usepackage{amsmath,amssymb,amsfonts}
+
+% 图片包
+\usepackage{graphicx}
+\graphicspath{ {./figures/} }
+
+% 表格包
+\usepackage{booktabs}
+\usepackage{array}
+
+% 代码包
+\usepackage{listings}
+\usepackage{xcolor}
+
+% 其他有用的包
+\usepackage{hyperref}
+\usepackage{enumerate}
+
+% 页面设置
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{page number in head/foot}[totalframenumber]
+
+% 标题页信息
+\title{<< title >>}
+\subtitle{<< subtitle >>}
+\author{<< author >>}
+\institute{<< institute >>}
+\date{<< date >>}
+
+\begin{document}
+
+% 标题页
+\frame{\titlepage}
+
+<% for slide in slides %>
+<% if slide.slide_type == 'outline' %>
+% 目录页
+\begin{frame}{<< slide.title >>}
+    << slide.content >>
+\end{frame}
+
+<% elif slide.slide_type == 'content' %>
+% 内容页
+\begin{frame}{<< slide.title >>}
+    << slide.content >>
+\end{frame}
+
+<% elif slide.slide_type == 'conclusion' %>
+% 结论页
+\begin{frame}{<< slide.title >>}
+    << slide.content >>
+\end{frame}
+
+<% endif %>
+<% endfor %>
+
+\end{document} 
