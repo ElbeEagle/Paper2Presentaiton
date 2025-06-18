@@ -1,16 +1,18 @@
 """
-Paper2Meeting Streamlit界面
-用于测试和演示PDF到Beamer幻灯片的转换
+Paper2Meeting Streamlit界面 - 升级版
+集成完整的端到端流程：PDF解析→LLM分析→Beamer生成→LaTeX编译
 """
 
 import streamlit as st
 import os
 import tempfile
 from pathlib import Path
+import time
+from typing import Optional, Dict, Any
 
 # 设置页面配置
 st.set_page_config(
-    page_title="Paper2Meeting",
+    page_title="Paper2Meeting v0.3.1",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -18,24 +20,42 @@ st.set_page_config(
 
 def main():
     """主界面"""
-    st.title("📊 Paper2Meeting")
-    st.subheader("学术论文到会议展示素材自动生成系统")
+    st.title("📊 Paper2Meeting v0.3.1")
+    st.subheader("学术论文到会议展示素材自动生成系统 - 增强版")
     
     st.markdown("""
     ### 🎯 功能概述
     
-    这是Paper2Meeting系统的演示版本，目前支持：
-    - 📄 PDF论文解析
-    - 🎯 智能内容提取
+    **Paper2Meeting** 完整端到端系统，现在支持：
+    - 📄 PDF论文智能解析
+    - 🤖 LLM内容分析优化 (通义千问)
     - 📊 LaTeX Beamer幻灯片生成
+    - 🔧 自动LaTeX编译生成PDF
+    - 🎤 演讲稿自动生成
+    - 📋 完整的错误处理和日志
     
-    **使用方法**: 上传PDF论文文件，系统将自动生成演示幻灯片。
+    **使用方法**: 上传PDF论文文件，配置API密钥，系统将自动生成专业的演示文稿PDF。
     """)
     
     # 侧边栏配置
     with st.sidebar:
-        st.header("⚙️ 设置")
+        st.header("⚙️ 系统设置")
         
+        # API配置
+        st.subheader("🤖 AI配置")
+        api_key = st.text_input(
+            "通义千问API密钥",
+            type="password",
+            help="请输入您的DASHSCOPE_API_KEY",
+            placeholder="sk-xxxxx"
+        )
+        
+        if api_key:
+            os.environ['DASHSCOPE_API_KEY'] = api_key
+            st.success("✅ API密钥已设置")
+        
+        # 生成设置
+        st.subheader("🎛️ 生成设置")
         max_slides = st.slider(
             "最大幻灯片数量",
             min_value=5,
@@ -44,18 +64,41 @@ def main():
             help="控制生成的幻灯片总数"
         )
         
+        optimize_content = st.checkbox(
+            "启用LLM内容优化", 
+            value=True,
+            help="使用AI优化幻灯片内容表达"
+        )
+        
+        compile_latex = st.checkbox(
+            "自动编译LaTeX", 
+            value=True,
+            help="自动编译生成PDF文件"
+        )
+        
+        generate_script = st.checkbox(
+            "生成演讲稿", 
+            value=True,
+            help="为幻灯片生成演讲稿"
+        )
+        
         show_debug = st.checkbox("显示调试信息", help="显示详细的处理过程信息")
         
         st.markdown("---")
-        st.markdown("### 📋 当前功能")
+        st.markdown("### 📋 系统状态")
+        
+        # 系统状态检查
+        check_system_status()
+        
+        st.markdown("---")
+        st.markdown("### 🔄 处理流程")
         st.markdown("""
-        ✅ PDF文档解析  
-        ✅ 文本内容提取  
-        ✅ 章节结构识别  
-        ✅ Beamer幻灯片生成  
-        ⏳ 图表提取 (开发中)  
-        ⏳ 音频生成 (计划中)  
-        ⏳ 视频合成 (计划中)  
+        1. 📄 PDF解析与结构识别
+        2. 🤖 LLM内容分析优化
+        3. 📊 Beamer幻灯片生成
+        4. 🔧 LaTeX自动编译
+        5. 🎤 演讲稿生成
+        6. 📥 结果文件下载
         """)
     
     # 主要功能区域
@@ -75,176 +118,385 @@ def main():
             st.success(f"✅ 已上传: {uploaded_file.name}")
             st.info(f"📊 文件大小: {uploaded_file.size / 1024:.1f} KB")
             
+            # 快速测试区域
+            st.subheader("🚀 快速测试")
+            col_test1, col_test2 = st.columns(2)
+            
+            with col_test1:
+                if st.button("📝 测试论文1", help="Attention Is All You Need"):
+                    test_paper_1()
+            
+            with col_test2:
+                if st.button("🧠 测试论文2", help="AI-Human Research"):
+                    test_paper_2()
+            
             # 处理按钮
-            if st.button("🚀 开始处理", type="primary"):
-                with st.spinner("正在处理论文..."):
-                    try:
-                        # 保存上传的文件到临时目录
-                        with tempfile.NamedTemporaryFile(delete=False, suffix='.pdf') as tmp_file:
-                            tmp_file.write(uploaded_file.getvalue())
-                            temp_path = tmp_file.name
-                        
-                        # 处理PDF
-                        result = process_pdf(temp_path, max_slides, show_debug)
-                        
-                        # 清理临时文件
-                        os.unlink(temp_path)
-                        
-                        # 显示结果
-                        if result:
-                            st.session_state['processing_result'] = result
-                            st.rerun()
-                            
-                    except Exception as e:
-                        st.error(f"❌ 处理失败: {str(e)}")
+            if st.button("🚀 开始完整处理", type="primary"):
+                if not api_key and optimize_content:
+                    st.error("❌ 请先在侧边栏输入API密钥")
+                else:
+                    process_uploaded_file(
+                        uploaded_file, max_slides, optimize_content, 
+                        compile_latex, generate_script, show_debug
+                    )
     
     with col2:
         st.header("📊 处理结果")
         
         if 'processing_result' in st.session_state:
-            result = st.session_state['processing_result']
-            
-            # 显示解析结果
-            st.subheader("📋 论文信息")
-            
-            # 创建信息展示
-            info_col1, info_col2 = st.columns(2)
-            
-            with info_col1:
-                st.metric("标题", value="", delta=None)
-                st.write(result['title'])
-                
-                st.metric("章节数量", result['sections_count'])
-                
-            with info_col2:
-                st.metric("页面数量", result['page_count'])
-                st.metric("生成幻灯片", result['slides_count'])
-            
-            # 显示摘要
-            if result['abstract'] and result['abstract'] != "Abstract not found":
-                with st.expander("📝 摘要"):
-                    st.write(result['abstract'])
-            
-            # 显示章节结构
-            if result['sections']:
-                with st.expander("📚 章节结构"):
-                    for i, section_title in enumerate(result['sections'].keys(), 1):
-                        st.write(f"{i}. {section_title}")
-            
-            # 下载生成的文件
-            st.subheader("📥 下载结果")
-            
-            col_download1, col_download2 = st.columns(2)
-            
-            with col_download1:
-                if 'latex_code' in result:
-                    st.download_button(
-                        label="📄 下载LaTeX代码",
-                        data=result['latex_code'],
-                        file_name="generated_slides.tex",
-                        mime="text/plain"
-                    )
-            
-            with col_download2:
-                if 'debug_info' in result and show_debug:
-                    st.download_button(
-                        label="🔍 下载调试信息",
-                        data=result['debug_info'],
-                        file_name="debug_info.txt",
-                        mime="text/plain"
-                    )
-            
-            # 显示LaTeX代码预览
-            with st.expander("👀 LaTeX代码预览"):
-                if 'latex_code' in result:
-                    st.code(result['latex_code'][:2000] + "..." if len(result['latex_code']) > 2000 else result['latex_code'], language='latex')
-        
+            display_results(st.session_state['processing_result'], show_debug)
         else:
             st.info("👆 请上传PDF文件并点击'开始处理'")
 
-def process_pdf(file_path: str, max_slides: int, show_debug: bool) -> dict:
+def check_system_status():
+    """检查系统状态"""
+    try:
+        # 检查LaTeX环境
+        from src.compilers.latex_compiler import LaTeXCompiler
+        compiler = LaTeXCompiler()
+        latex_info = compiler.validate_latex_environment()
+        
+        if latex_info.get('latex_available', False):
+            st.success("✅ LaTeX环境正常")
+        else:
+            st.warning("⚠️ LaTeX环境未找到")
+        
+        # 检查API状态
+        if os.getenv('DASHSCOPE_API_KEY'):
+            st.success("✅ API密钥已配置")
+        else:
+            st.warning("⚠️ API密钥未配置")
+            
+    except Exception as e:
+        st.error(f"❌ 系统检查失败: {str(e)}")
+
+def process_uploaded_file(uploaded_file, max_slides: int, optimize_content: bool, 
+                         compile_latex: bool, generate_script: bool, show_debug: bool):
+    """处理上传的文件"""
+    with st.spinner("正在处理论文..."):
+        try:
+            # 保存上传的文件到临时目录
+            with tempfile.NamedTemporaryFile(delete=False, suffix='.pdf') as tmp_file:
+                tmp_file.write(uploaded_file.getvalue())
+                temp_path = tmp_file.name
+            
+            # 处理PDF
+            result = process_pdf_enhanced(
+                temp_path, max_slides, optimize_content, 
+                compile_latex, generate_script, show_debug
+            )
+            
+            # 清理临时文件
+            os.unlink(temp_path)
+            
+            # 显示结果
+            if result and result.get('success', False):
+                st.session_state['processing_result'] = result
+                st.rerun()
+            else:
+                st.error(f"❌ 处理失败: {result.get('error', '未知错误')}")
+                
+        except Exception as e:
+            st.error(f"❌ 处理失败: {str(e)}")
+
+def test_paper_1():
+    """测试论文1：Attention Is All You Need"""
+    paper_path = "examples/attention_is_all_you_need.pdf"
+    if os.path.exists(paper_path):
+        with st.spinner("正在处理测试论文1..."):
+            result = process_pdf_enhanced(paper_path, 15, True, True, True, True)
+            if result and result.get('success', False):
+                st.session_state['processing_result'] = result
+                st.rerun()
+            else:
+                st.error(f"❌ 测试失败: {result.get('error', '未知错误')}")
+    else:
+        st.error("❌ 测试论文文件不存在")
+
+def test_paper_2():
+    """测试论文2：AI-Human Research"""
+    paper_path = "examples/AI-Empowered_Human_Research_Integrating_Brain_Science_and_Social_Sciences_Insights.pdf"
+    if os.path.exists(paper_path):
+        with st.spinner("正在处理测试论文2..."):
+            result = process_pdf_enhanced(paper_path, 15, True, True, True, True)
+            if result and result.get('success', False):
+                st.session_state['processing_result'] = result
+                st.rerun()
+            else:
+                st.error(f"❌ 测试失败: {result.get('error', '未知错误')}")
+    else:
+        st.error("❌ 测试论文文件不存在")
+
+def process_pdf_enhanced(file_path: str, max_slides: int, optimize_content: bool,
+                        compile_latex: bool, generate_script: bool, show_debug: bool) -> dict:
     """
-    处理PDF文件
+    增强版PDF处理 - 完整端到端流程
     
     Args:
         file_path: PDF文件路径
         max_slides: 最大幻灯片数量
+        optimize_content: 是否启用LLM优化
+        compile_latex: 是否自动编译LaTeX
+        generate_script: 是否生成演讲稿
         show_debug: 是否显示调试信息
         
     Returns:
         dict: 处理结果
     """
+    start_time = time.time()
+    
     try:
-        # 动态导入（避免启动时的依赖问题）
+        # 动态导入所需模块
         from src.parsers.pdf_parser import PDFParser
-        from src.generators.beamer_generator import BeamerGenerator
+        from src.generators.enhanced_beamer_generator import EnhancedBeamerGenerator
         
         # 初始化组件
         parser = PDFParser()
-        generator = BeamerGenerator()
+        generator = EnhancedBeamerGenerator()
         
-        # 解析PDF
+        # 步骤1: 解析PDF
         if show_debug:
-            st.write("🔍 正在解析PDF文档...")
+            st.write("🔍 **步骤1**: 正在解析PDF文档...")
         
         pdf_content = parser.parse(file_path)
         
         if show_debug:
-            st.write(f"✅ 解析完成，提取到 {len(pdf_content.text)} 个字符")
-            st.write(f"📑 识别到 {len(pdf_content.sections)} 个章节")
-            st.write(f"🖼️ 找到 {len(pdf_content.figures)} 个图片")
-            st.write(f"📊 找到 {len(pdf_content.tables)} 个表格")
+            st.write(f"✅ 解析完成")
+            st.write(f"   - 文本内容: {len(pdf_content.text):,} 字符")
+            st.write(f"   - 章节数量: {len(pdf_content.sections)} 个")
+            st.write(f"   - 图片数量: {len(pdf_content.figures)} 个")
+            st.write(f"   - 表格数量: {len(pdf_content.tables)} 个")
         
-        # 生成幻灯片
+        # 步骤2: 生成演示文稿
         if show_debug:
-            st.write("🎯 正在生成Beamer幻灯片...")
+            st.write("🎯 **步骤2**: 正在生成演示文稿...")
+            if optimize_content:
+                st.write("   - 启用LLM内容优化")
+            if compile_latex:
+                st.write("   - 启用自动LaTeX编译")
         
-        latex_code = generator.generate_slides(pdf_content, max_slides)
+        # 使用增强型生成器
+        result = generator.generate_presentation(
+            pdf_content=pdf_content,
+            max_slides=max_slides,
+            optimize_content=optimize_content,
+            compile_latex=compile_latex,
+            output_dir="./output"
+        )
         
         if show_debug:
-            st.write(f"✅ 生成完成，LaTeX代码长度: {len(latex_code)} 字符")
+            st.write(f"✅ 生成完成")
+            st.write(f"   - 生成时间: {result.generation_time:.2f}秒")
+            st.write(f"   - LaTeX代码: {len(result.latex_code):,} 字符")
+            st.write(f"   - 幻灯片数量: {len(result.slides)} 张")
+            st.write(f"   - LLM优化: {'已应用' if result.optimization_applied else '未应用'}")
+            
+            if result.compile_result:
+                if result.compile_result.success:
+                    st.write(f"   - PDF编译: ✅ 成功 ({result.compile_result.compile_time:.2f}秒)")
+                else:
+                    st.write(f"   - PDF编译: ❌ 失败")
         
-        # 准备调试信息
-        debug_info = ""
+        # 步骤3: 生成演讲稿
+        script_content = ""
+        if generate_script:
+            if show_debug:
+                st.write("🎤 **步骤3**: 正在生成演讲稿...")
+            
+            try:
+                script_list = generator.generate_presentation_script(result.slides)
+                script_content = "\n\n".join([
+                    f"=== 幻灯片 {i+1}: {slide.get('title', '无标题')} ===\n{slide.get('script', '')}"
+                    for i, slide in enumerate(script_list)
+                ])
+                
+                if show_debug:
+                    st.write(f"✅ 演讲稿生成完成 ({len(script_content):,} 字符)")
+                    
+            except Exception as e:
+                if show_debug:
+                    st.write(f"❌ 演讲稿生成失败: {str(e)}")
+                script_content = "演讲稿生成失败"
+        
+        # 处理完成
+        total_time = time.time() - start_time
+        
         if show_debug:
-            debug_info = f"""
-            === Paper2Meeting 调试信息 ===
-            
-            PDF信息:
-            - 文件路径: {file_path}
-            - 页面数量: {pdf_content.metadata.get('page_count', 'N/A')}
-            - 文件大小: {pdf_content.metadata.get('file_size', 'N/A')} bytes
-            
-            解析结果:
-            - 标题: {pdf_content.title}
-            - 文本长度: {len(pdf_content.text)} 字符
-            - 章节数量: {len(pdf_content.sections)}
-            - 图片数量: {len(pdf_content.figures)}
-            - 表格数量: {len(pdf_content.tables)}
-            
-            章节列表:
-            {chr(10).join([f"- {title}" for title in pdf_content.sections.keys()])}
-            
-            生成设置:
-            - 最大幻灯片数量: {max_slides}
-            - LaTeX代码长度: {len(latex_code)} 字符
-            """
+            st.write(f"🎉 **处理完成** - 总用时: {total_time:.2f}秒")
         
-        return {
+        # 准备返回结果
+        processing_result = {
+            'success': True,
             'title': pdf_content.title,
             'abstract': pdf_content.abstract,
             'sections': pdf_content.sections,
             'sections_count': len(pdf_content.sections),
             'page_count': pdf_content.metadata.get('page_count', 'N/A'),
-            'slides_count': latex_code.count('\\begin{frame}'),
-            'latex_code': latex_code,
-            'debug_info': debug_info,
-            'success': True
+            'slides_count': len(result.slides),
+            'latex_code': result.latex_code,
+            'script_content': script_content,
+            'generation_time': result.generation_time,
+            'total_time': total_time,
+            'optimization_applied': result.optimization_applied,
+            'warnings': result.warnings,
+            'compile_result': result.compile_result,
+            'slides_info': [
+                {
+                    'title': slide.title,
+                    'content_preview': slide.content[:100] + "..." if len(slide.content) > 100 else slide.content,
+                    'slide_type': slide.slide_type
+                }
+                for slide in result.slides
+            ]
         }
         
+        return processing_result
+        
     except Exception as e:
-        st.error(f"处理过程中发生错误: {str(e)}")
-        return {'success': False, 'error': str(e)}
+        error_msg = f"处理过程中发生错误: {str(e)}"
+        if show_debug:
+            st.error(error_msg)
+        return {'success': False, 'error': error_msg}
+
+def display_results(result: dict, show_debug: bool):
+    """显示处理结果"""
+    if not result.get('success', False):
+        st.error(f"❌ 处理失败: {result.get('error', '未知错误')}")
+        return
+    
+    # 显示基本信息
+    st.subheader("📋 论文信息")
+    
+    # 创建信息展示
+    info_col1, info_col2, info_col3 = st.columns(3)
+    
+    with info_col1:
+        st.metric("标题", value="", delta=None)
+        st.write(result['title'])
+        st.metric("章节数量", result['sections_count'])
+        
+    with info_col2:
+        st.metric("页面数量", result['page_count'])
+        st.metric("生成幻灯片", result['slides_count'])
+        
+    with info_col3:
+        st.metric("生成时间", f"{result['generation_time']:.1f}秒")
+        st.metric("LLM优化", "✅" if result['optimization_applied'] else "❌")
+    
+    # 显示摘要
+    if result['abstract'] and result['abstract'] != "Abstract not found":
+        with st.expander("📝 摘要"):
+            st.write(result['abstract'])
+    
+    # 显示幻灯片结构
+    if 'slides_info' in result:
+        with st.expander("📊 幻灯片结构"):
+            for i, slide_info in enumerate(result['slides_info'], 1):
+                st.write(f"**{i}. {slide_info['title']}** ({slide_info['slide_type']})")
+                st.write(f"   内容预览: {slide_info['content_preview']}")
+    
+    # 显示编译结果
+    if result.get('compile_result'):
+        compile_result = result['compile_result']
+        with st.expander("🔧 LaTeX编译结果"):
+            if compile_result.success:
+                st.success(f"✅ 编译成功 - 用时: {compile_result.compile_time:.2f}秒")
+                st.info(f"📄 PDF文件: {compile_result.pdf_path}")
+            else:
+                st.error(f"❌ 编译失败: {compile_result.error_message}")
+                if compile_result.log_content:
+                    st.code(compile_result.log_content, language='text')
+    
+    # 显示警告信息
+    if result.get('warnings'):
+        with st.expander("⚠️ 警告信息"):
+            for warning in result['warnings']:
+                st.warning(warning)
+    
+    # 下载区域
+    st.subheader("📥 下载结果")
+    
+    col_download1, col_download2, col_download3 = st.columns(3)
+    
+    with col_download1:
+        if result.get('latex_code'):
+            st.download_button(
+                label="📄 下载LaTeX代码",
+                data=result['latex_code'],
+                file_name="generated_slides.tex",
+                mime="text/plain"
+            )
+    
+    with col_download2:
+        if result.get('script_content'):
+            st.download_button(
+                label="🎤 下载演讲稿",
+                data=result['script_content'],
+                file_name="presentation_script.txt",
+                mime="text/plain"
+            )
+    
+    with col_download3:
+        # PDF下载（如果编译成功）
+        if (result.get('compile_result') and 
+            result['compile_result'].success and 
+            result['compile_result'].pdf_path and 
+            os.path.exists(result['compile_result'].pdf_path)):
+            
+            with open(result['compile_result'].pdf_path, 'rb') as pdf_file:
+                st.download_button(
+                    label="📊 下载PDF幻灯片",
+                    data=pdf_file.read(),
+                    file_name="generated_slides.pdf",
+                    mime="application/pdf"
+                )
+    
+    # 调试信息
+    if show_debug:
+        with st.expander("🔍 调试信息"):
+            debug_info = f"""
+=== Paper2Meeting 调试信息 ===
+
+处理统计:
+- 总处理时间: {result['total_time']:.2f}秒
+- 生成时间: {result['generation_time']:.2f}秒
+- LLM优化: {'已应用' if result['optimization_applied'] else '未应用'}
+
+论文信息:
+- 标题: {result['title']}
+- 章节数量: {result['sections_count']}
+- 页面数量: {result['page_count']}
+- 文档结构: {list(result['sections'].keys())}
+
+生成结果:
+- 幻灯片数量: {result['slides_count']}
+- LaTeX代码长度: {len(result['latex_code']):,} 字符
+- 演讲稿长度: {len(result.get('script_content', '')):,} 字符
+
+编译状态:
+- 编译尝试: {'是' if result.get('compile_result') else '否'}
+- 编译成功: {'是' if result.get('compile_result') and result['compile_result'].success else '否'}
+
+警告信息:
+{chr(10).join(['- ' + w for w in result.get('warnings', [])])}
+            """
+            st.code(debug_info, language='text')
+            
+            st.download_button(
+                label="🔍 下载调试信息",
+                data=debug_info,
+                file_name="debug_info.txt",
+                mime="text/plain"
+            )
+    
+    # LaTeX代码预览
+    with st.expander("👀 LaTeX代码预览"):
+        if result.get('latex_code'):
+            preview_length = 3000
+            latex_preview = result['latex_code'][:preview_length]
+            if len(result['latex_code']) > preview_length:
+                latex_preview += "\n\n... (显示前3000字符，点击下载查看完整代码)"
+            st.code(latex_preview, language='latex')
 
 # 页面底部信息
 def show_footer():
@@ -254,30 +506,33 @@ def show_footer():
     col1, col2, col3 = st.columns(3)
     
     with col1:
-        st.markdown("### 🚀 下一步计划")
+        st.markdown("### 🎯 v0.3.1 新功能")
         st.markdown("""
-        - 🎨 LLM智能内容优化
-        - 🖼️ 图表自动提取
-        - 🔊 TTS音频生成
-        - 🎬 视频自动合成
+        - ✅ LLM智能内容优化
+        - ✅ 自动LaTeX编译
+        - ✅ 演讲稿自动生成
+        - ✅ 完整错误处理
+        - ✅ 实时进度显示
         """)
     
     with col2:
         st.markdown("### 💡 技术特色")
         st.markdown("""
-        - 📊 基于gpt_academic解析技术
-        - 🎯 借鉴PPTAgent编辑式生成
-        - 🔄 参考Paper2Poster多智能体架构
-        - 🚀 模块化可扩展设计
+        - 🤖 通义千问API集成
+        - 📊 增强型Beamer生成器
+        - 🔧 跨平台LaTeX编译
+        - 🎨 智能内容优化
+        - 📋 模块化架构设计
         """)
     
     with col3:
-        st.markdown("### 📚 支持格式")
+        st.markdown("### 🔄 下一步计划")
         st.markdown("""
-        - 📄 PDF论文 ✅
-        - 📝 Word文档 (计划中)
-        - 📑 LaTeX源码 (计划中)
-        - 🌐 arXiv链接 (计划中)
+        - 🔊 TTS音频生成
+        - 🎬 视频自动合成
+        - 🎨 学术海报生成
+        - 📝 Word文档支持
+        - 🌐 在线部署
         """)
 
 if __name__ == "__main__":

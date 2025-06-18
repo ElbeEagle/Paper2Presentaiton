@@ -58,7 +58,7 @@ OUTPUT_DIR=./output
 运行综合测试验证所有功能：
 
 ```bash
-python test_enhanced_system.py
+python run_test.py
 ```
 
 测试将检查：
@@ -258,11 +258,11 @@ PDF论文 → PDF解析器 → 基础幻灯片生成 → LLM内容优化 → LaT
 
 如果遇到问题：
 
-1. 运行 `python test_enhanced_system.py` 进行全面诊断
+1. 运行 `python run_test.py` 进行全面诊断
 2. 检查 `output/` 目录中的日志文件
 3. 确认所有环境变量配置正确
 4. 检查网络连接和API密钥
 
 ---
 
-**开始使用**: 复制API Key到 `.env` 文件，然后运行 `python test_enhanced_system.py` 验证环境！ 
+**开始使用**: 复制API Key到 `.env` 文件，然后运行 `python run_test.py` 验证环境！ 

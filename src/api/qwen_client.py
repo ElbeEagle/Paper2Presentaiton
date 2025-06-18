@@ -101,66 +101,71 @@ class QwenAPIClient:
             str: 优化后的幻灯片内容
         """
         if slide_type == "abstract":
-            system_prompt = """你是一个学术写作专家，专门将论文摘要转换为适合幻灯片展示的格式。
-要求：
-1. 提取核心观点，突出创新点
-2. 使用简洁的学术语言
-3. 结构清晰，易于理解
-4. 适合口头报告展示"""
+            system_prompt = """You are an academic writing expert specializing in converting paper abstracts into slide-appropriate formats.
+Requirements:
+1. Extract core viewpoints and highlight innovations
+2. Use concise academic language in English only
+3. Clear structure, easy to understand
+4. Suitable for oral presentation
+5. Output only in English, no Chinese characters"""
             
-            prompt = f"""请将以下论文摘要优化为适合学术幻灯片的内容：
+            prompt = f"""Please optimize the following paper abstract for academic slide content:
 
-论文摘要：
+Paper Abstract:
 {paper_content}
 
-请输出优化后的幻灯片内容，使用要点形式，突出关键信息。"""
+Please output optimized slide content in English, using bullet points to highlight key information."""
 
         elif slide_type == "content":
-            system_prompt = """你是一个学术报告专家，专门将复杂的论文内容转换为适合幻灯片展示的格式。
-要求：
-1. 保留技术准确性
-2. 简化复杂概念，易于理解
-3. 突出重点和创新点
-4. 适合15-20分钟的学术报告"""
+            system_prompt = """You are an academic presentation expert specializing in converting complex paper content into slide-appropriate formats.
+Requirements:
+1. Maintain technical accuracy
+2. Simplify complex concepts for easy understanding
+3. Highlight key points and innovations
+4. Suitable for 15-20 minute academic presentations
+5. Output only in English, no Chinese characters"""
             
-            prompt = f"""请将以下论文章节内容优化为适合学术幻灯片的内容：
+            prompt = f"""Please optimize the following paper section content for academic slide presentation:
 
-论文内容：
+Paper Content:
 {paper_content[:3000]}...
 
-要求：
-1. 提取3-5个核心要点
-2. 每个要点用简洁的学术语言表达
-3. 保持技术准确性
-4. 适合口头报告
+Requirements:
+1. Extract 3-5 core points
+2. Express each point using concise academic English
+3. Maintain technical accuracy
+4. Suitable for oral presentation
+5. Use only English, no Chinese characters
 
-请输出格式化的幻灯片内容。"""
+Please output formatted slide content in English."""
 
         elif slide_type == "presentation_script":
-            system_prompt = """你是一个学术报告专家，专门为学术幻灯片编写演讲稿。
-要求：
-1. 语言自然流畅，适合口头表达
-2. 包含适当的过渡语和连接词
-3. 时长控制在1-2分钟
-4. 突出重点，易于听众理解"""
+            system_prompt = """You are an academic presentation expert specializing in writing presentation scripts for academic slides.
+Requirements:
+1. Natural and fluent language suitable for oral expression
+2. Include appropriate transitions and connective words
+3. Duration control of 1-2 minutes
+4. Highlight key points, easy for audience to understand
+5. Output only in English, no Chinese characters"""
             
-            prompt = f"""请为以下幻灯片内容编写演讲稿：
+            prompt = f"""Please write a presentation script for the following slide content:
 
-幻灯片内容：
+Slide Content:
 {paper_content}
 
-要求：
-1. 自然的口语化表达
-2. 包含开场和过渡语
-3. 时长约60-90秒
-4. 突出重点内容
-5. 适合学术会议报告
+Requirements:
+1. Natural conversational English expression
+2. Include opening and transition phrases
+3. Duration of approximately 60-90 seconds
+4. Highlight key content
+5. Suitable for academic conference presentations
+6. Use only English, no Chinese characters
 
-请输出完整的演讲稿。"""
+Please output a complete presentation script in English."""
         
         else:
-            system_prompt = "你是一个学术写作助手，帮助优化学术内容的表达。"
-            prompt = f"请优化以下学术内容：\n\n{paper_content}"
+            system_prompt = "You are an academic writing assistant helping to optimize academic content expression. Use only English, no Chinese characters."
+            prompt = f"Please optimize the following academic content in English:\n\n{paper_content}"
         
         try:
             response = self.generate_text(prompt, system_prompt, temperature=0.3)

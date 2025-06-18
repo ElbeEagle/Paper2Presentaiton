@@ -214,28 +214,45 @@ class LaTeXCompiler:
             with open(tex_file_path, 'r', encoding='utf-8', errors='replace') as f:
                 content = f.read(8000)  # 只读前8000字符检测
             
-            # 检查是否需要XeLaTeX
+            # 检查是否需要XeLaTeX - 只有当真正使用了XeLaTeX特定包时才切换
             xelatex_packages = [
-                'fontspec', 'xeCJK', 'xetex', 'unicode-math', 
-                'xltxtra', 'xunicode', 'polyglossia'
+                '\\usepackage{fontspec}', '\\usepackage{xeCJK}', 
+                '\\usepackage{xetex}', '\\usepackage{unicode-math}', 
+                '\\usepackage{xltxtra}', '\\usepackage{xunicode}', 
+                '\\usepackage{polyglossia}'
             ]
             
-            if any(pkg in content for pkg in xelatex_packages):
-                if os.path.exists(self.xelatex_cmd):
-                    logger.info("检测到需要XeLaTeX编译器的宏包")
-                    return "xelatex"
-                else:
-                    logger.warning("需要XeLaTeX但未安装，回退到pdflatex")
+            # 检查是否有真正启用的XeLaTeX包（非注释行）
+            lines = content.split('\n')
+            for line in lines:
+                # 跳过注释行
+                if line.strip().startswith('%'):
+                    continue
+                    
+                # 检查是否包含XeLaTeX特定包
+                for pkg in xelatex_packages:
+                    if pkg in line:
+                        if os.path.exists(self.xelatex_cmd):
+                            logger.info("检测到需要XeLaTeX编译器的宏包")
+                            return "xelatex"
+                        else:
+                            logger.warning("需要XeLaTeX但未安装，回退到pdflatex")
             
             # 检查是否需要LuaLaTeX
-            lualatex_packages = ['luatex', 'luacode', 'luamplib']
-            if any(pkg in content for pkg in lualatex_packages):
-                if os.path.exists(self.lualatex_cmd):
-                    logger.info("检测到需要LuaLaTeX编译器的宏包")
-                    return "lualatex"
-                else:
-                    logger.warning("需要LuaLaTeX但未安装，回退到pdflatex")
+            lualatex_packages = ['\\usepackage{luatex}', '\\usepackage{luacode}', '\\usepackage{luamplib}']
+            for line in lines:
+                if line.strip().startswith('%'):
+                    continue
+                for pkg in lualatex_packages:
+                    if pkg in line:
+                        if os.path.exists(self.lualatex_cmd):
+                            logger.info("检测到需要LuaLaTeX编译器的宏包")
+                            return "lualatex"
+                        else:
+                            logger.warning("需要LuaLaTeX但未安装，回退到pdflatex")
             
+            # 默认使用pdflatex
+            logger.info("使用默认的pdflatex编译器")
             return "pdflatex"
             
         except Exception as e:
@@ -518,7 +535,31 @@ class LaTeXCompiler:
         fixed_content = content
         fix_applied = False
         
-        # 修复1: 缺失的包
+        # 修复1: 移除或转义中文字符和特殊Unicode字符
+        if any(ord(char) > 127 for char in fixed_content):
+            logger.info("检测到非ASCII字符，进行清理...")
+            original_length = len(fixed_content)
+            
+            # 移除中文字符
+            fixed_content = re.sub(r'[\u4e00-\u9fff]+', '', fixed_content)
+            
+            # 移除其他Unicode特殊字符
+            fixed_content = re.sub(r'[\u2000-\u206F\u2070-\u209F\u20A0-\u20CF\u2100-\u214F\u2150-\u218F]', '', fixed_content)
+            
+            # 移除零宽字符
+            fixed_content = re.sub(r'[\u200b-\u200f\u202a-\u202e]', '', fixed_content)
+            
+            # 移除其他问题字符
+            problematic_chars = ['', '', '', '\\u', '—', '–', ''', ''', '"', '"']
+            for char in problematic_chars:
+                if char in fixed_content:
+                    fixed_content = fixed_content.replace(char, '')
+            
+            if len(fixed_content) != original_length:
+                fix_applied = True
+                logger.info(f"移除了非ASCII字符，长度从 {original_length} 变为 {len(fixed_content)}")
+        
+        # 修复2: 缺失的包
         if "Undefined control sequence" in error_message or "command not found" in log_content.lower():
             common_packages = [
                 "\\usepackage{amsmath}",
@@ -539,7 +580,7 @@ class LaTeXCompiler:
                         fix_applied = True
                         logger.info(f"添加缺失包: {package}")
         
-        # 修复2: 数学模式错误
+        # 修复3: 数学模式错误
         if "Missing $ inserted" in error_message:
             # 简单的数学符号修复
             math_fixes = [
@@ -553,7 +594,7 @@ class LaTeXCompiler:
                     fix_applied = True
                     logger.info(f"修复数学模式: {pattern}")
         
-        # 修复3: 字符编码问题
+        # 修复4: 字符编码问题
         if "inputenc" in error_message or "utf8" in error_message.lower():
             if "\\usepackage[utf8]{inputenc}" not in fixed_content:
                 pattern = r'(\\documentclass\[[^\]]*\]\{[^}]+\})'
@@ -564,13 +605,14 @@ class LaTeXCompiler:
                     fix_applied = True
                     logger.info("添加UTF-8编码支持")
         
-        # 修复4: 移除问题字符
-        problematic_chars = ['', '', '']  # 一些可能导致问题的字符
-        for char in problematic_chars:
-            if char in fixed_content:
-                fixed_content = fixed_content.replace(char, '')
-                fix_applied = True
-                logger.info(f"移除问题字符: {repr(char)}")
+        # 修复5: 清理空行和格式问题
+        if fix_applied:
+            # 清理连续空行
+            fixed_content = re.sub(r'\n\s*\n\s*\n', '\n\n', fixed_content)
+            # 清理行尾空格
+            fixed_content = re.sub(r' +\n', '\n', fixed_content)
+            # 清理异常的LaTeX命令
+            fixed_content = re.sub(r'\\[^\w\\]', '', fixed_content)
         
         return fixed_content, fix_applied
     

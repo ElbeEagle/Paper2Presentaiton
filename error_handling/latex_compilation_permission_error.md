@@ -3,7 +3,7 @@
 ## 📋 问题描述
 
 ### 错误现象
-在运行 `python test_enhanced_system.py` 时，遇到以下错误：
+在运行 `python run_test.py` 时，遇到以下错误：
 
 ```
 ❌ 失败 latex

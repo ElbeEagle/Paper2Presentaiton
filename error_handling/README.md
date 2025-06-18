@@ -9,11 +9,12 @@
 | 问题类型 | 文档文件 | 解决状态 | 最后更新 |
 |---------|----------|----------|----------|
 | LaTeX编译权限错误 | [latex_compilation_permission_error.md](./latex_compilation_permission_error.md) | ✅ 已解决 | 2025-06-17 |
+| LaTeX编译Unicode和Markdown格式错误 | [latex_compilation_unicode_markdown_error.md](./latex_compilation_unicode_markdown_error.md) | ✅ 已解决 | 2025-06-18 |
 
 ### 📊 问题统计
 
-- **总问题数**: 1
-- **已解决**: 1 (100%)
+- **总问题数**: 2
+- **已解决**: 2 (100%)
 - **待解决**: 0 (0%)
 - **部分解决**: 0 (0%)
 
@@ -21,6 +22,7 @@
 
 #### 1. 编译问题
 - **LaTeX编译权限错误** - macOS系统下的临时目录写入权限问题
+- **LaTeX编译Unicode和Markdown格式错误** - LLM生成内容格式导致的编译失败
 
 #### 2. API问题
 - 暂无
@@ -71,6 +73,6 @@
 
 ---
 
-**最后更新时间**: 2025-06-17  
+**最后更新时间**: 2025-06-18  
 **维护者**: Paper2Meeting 开发团队  
 **文档版本**: v1.0 

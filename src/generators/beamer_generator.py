@@ -219,10 +219,22 @@ class BeamerGenerator:
         clean_title = self._clean_title(pdf_content.title)
         clean_author = self._clean_latex_text(pdf_content.metadata.get('author', 'Unknown Author'))
         
+        # 清理所有幻灯片内容
+        cleaned_slides = []
+        for slide in slides:
+            cleaned_slide = SlideContent(
+                title=self._clean_latex_text(slide.title),
+                content=self._clean_latex_text(slide.content),
+                slide_type=slide.slide_type,
+                figure_path=slide.figure_path,
+                notes=slide.notes
+            )
+            cleaned_slides.append(cleaned_slide)
+        
         # 调试：打印slides信息
-        logger.info(f"准备渲染 {len(slides)} 张幻灯片")
-        for i, slide in enumerate(slides):
-            logger.info(f"Slide {i}: title='{slide.title}', type='{slide.slide_type}'")
+        logger.info(f"准备渲染 {len(cleaned_slides)} 张幻灯片")
+        for i, slide in enumerate(cleaned_slides):
+            logger.info(f"Slide {i}: title='{slide.title[:50]}...', type='{slide.slide_type}'")
         
         # 准备模板变量
         template_vars = {
@@ -231,7 +243,7 @@ class BeamerGenerator:
             'author': clean_author,
             'institute': '',
             'date': '\\today',
-            'slides': slides
+            'slides': cleaned_slides
         }
         
         # 渲染模板
@@ -278,17 +290,44 @@ class BeamerGenerator:
         if not text:
             return ""
         
-        # LaTeX特殊字符转义
-        text = text.replace('\\', '\\textbackslash')
-        text = text.replace('{', '\\{')
-        text = text.replace('}', '\\}')
-        text = text.replace('_', '\\_')
-        text = text.replace('&', '\\&')
-        text = text.replace('%', '\\%')
-        text = text.replace('$', '\\$')
-        text = text.replace('#', '\\#')
-        text = text.replace('^', '\\textasciicircum')
-        text = text.replace('~', '\\textasciitilde')
+        # 清理Markdown格式
+        import re
+        
+        # 移除Markdown粗体标记 **text** -> \textbf{text}
+        text = re.sub(r'\*\*([^*]+)\*\*', r'\\textbf{\1}', text)
+        
+        # 移除Markdown斜体标记 *text* -> \textit{text}
+        text = re.sub(r'\*([^*]+)\*', r'\\textit{\1}', text)
+        
+        # 移除Markdown代码标记 `code` -> \texttt{code}
+        text = re.sub(r'`([^`]+)`', r'\\texttt{\1}', text)
+        
+        # 清理多余的冒号和标记
+        text = re.sub(r'^\*\*[^*]*\*\*:', '', text)  # 移除开头的 **标题**:
+        text = re.sub(r'- \*\*([^*]+)\*\*:', r'\\item \\textbf{\1}:', text)  # 转换列表项
+        
+        # LaTeX特殊字符转义 - 使用正确的转义顺序避免递归
+        # 先处理反斜杠，因为其他转义会引入反斜杠
+        char_map = {
+            '\\': '\\textbackslash{}',
+            '{': '\\{',
+            '}': '\\}',
+            '_': '\\_',
+            '&': '\\&',
+            '%': '\\%',
+            '$': '\\$',
+            '#': '\\#',
+            '^': '\\textasciicircum{}',
+            '~': '\\textasciitilde{}'
+        }
+        
+        # 按照特定顺序进行替换
+        for char, replacement in char_map.items():
+            text = text.replace(char, replacement)
+        
+        # 清理多余的空行和空格
+        text = re.sub(r'\n\s*\n', '\n\n', text)
+        text = re.sub(r'[ \t]+', ' ', text)
         
         return text.strip()
     

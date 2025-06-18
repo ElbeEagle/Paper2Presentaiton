@@ -427,6 +427,243 @@ if env_info['latex_available']:
 
 ---
 
+## 🌐 端到端集成系统
+
+### 导入
+```python
+from test_end_to_end import run_end_to_end_test
+from run_test import run_quick_test, run_web_interface
+```
+
+### 完整流程测试
+```python
+# 端到端测试 - 测试所有功能
+test_config = {
+    'api_key': 'your_qwen_api_key',
+    'test_papers': [
+        'examples/attention_is_all_you_need.pdf',
+        'examples/AI-Empowered.pdf',
+        'examples/Critical_Review.pdf'
+    ],
+    'max_slides': 15,
+    'optimize_content': True,
+    'compile_latex': True,
+    'generate_script': True,
+    'debug': True
+}
+
+# 运行测试
+results = run_end_to_end_test(test_config)
+
+# 检查结果
+for paper, result in results.items():
+    if result['success']:
+        print(f"✅ {paper}: 处理成功")
+        print(f"   - 幻灯片数量: {result['slides_count']}")
+        print(f"   - 编译状态: {result['compile_status']}")
+    else:
+        print(f"❌ {paper}: 处理失败 - {result['error']}")
+```
+
+### Web界面集成
+```python
+# 启动Web界面
+def start_web_interface():
+    """启动Streamlit Web界面"""
+    import streamlit as st
+    import subprocess
+    
+    # 方法1：直接运行
+    subprocess.run(["streamlit", "run", "app.py"])
+    
+    # 方法2：编程方式
+    from app import main
+    main()
+
+# 快速测试模式
+def quick_test(paper_path: str):
+    """快速测试单个论文"""
+    result = run_quick_test(
+        paper_path=paper_path,
+        api_key=os.getenv('DASHSCOPE_API_KEY'),
+        debug=True
+    )
+    return result
+```
+
+---
+
+## 🔧 LaTeX编译高级功能
+
+### Unicode字符处理
+```python
+from src.compilers.latex_compiler import LaTeXCompiler
+
+compiler = LaTeXCompiler()
+
+# 检测并修复Unicode问题
+def fix_unicode_issues(latex_content: str) -> str:
+    """修复LaTeX内容中的Unicode问题"""
+    fixed_content = compiler._fix_latex_errors(
+        content=latex_content,
+        log_content="",
+        error_message="Unicode characters detected"
+    )
+    return fixed_content[0]  # 返回修复后的内容
+
+# 示例：处理中文字符
+content_with_chinese = "这是中文内容 **粗体** `代码`"
+fixed_content = fix_unicode_issues(content_with_chinese)
+print(fixed_content)  # 输出清理后的英文内容
+```
+
+### 编译器智能选择
+```python
+# 自动检测需要的编译器
+def detect_compiler(tex_file: str) -> str:
+    """智能检测所需的LaTeX编译器"""
+    compiler = LaTeXCompiler()
+    required_compiler = compiler._detect_required_compiler(tex_file)
+    
+    if required_compiler == "xelatex":
+        print("检测到需要XeLaTeX编译器（Unicode字符支持）")
+    else:
+        print("使用默认pdflatex编译器")
+    
+    return required_compiler
+```
+
+---
+
+## 🤖 AI内容优化高级用法
+
+### 分类型内容生成
+```python
+from src.api.qwen_client import QwenAPIClient
+
+client = QwenAPIClient()
+
+# 针对不同幻灯片类型的专门优化
+slide_types = {
+    'title': '标题页内容生成',
+    'abstract': '摘要内容优化', 
+    'content': '正文内容生成',
+    'conclusion': '结论内容生成',
+    'presentation_script': '演讲稿生成'
+}
+
+def optimize_by_type(content: str, slide_type: str) -> str:
+    """根据幻灯片类型进行专门优化"""
+    optimized = client.generate_slide_content(
+        paper_content=content,
+        slide_type=slide_type
+    )
+    return optimized
+
+# 批量优化
+def batch_optimize(contents: List[Tuple[str, str]]) -> List[str]:
+    """批量优化多个内容"""
+    results = []
+    for content, slide_type in contents:
+        result = optimize_by_type(content, slide_type)
+        results.append(result)
+    return results
+```
+
+### 演讲稿生成
+```python
+# 完整的演讲稿生成流程
+def generate_full_presentation_script(slides: List[SlideContent]) -> str:
+    """生成完整的演讲稿"""
+    generator = EnhancedBeamerGenerator()
+    
+    # 生成每张幻灯片的演讲稿
+    script_parts = generator.generate_presentation_script(slides)
+    
+    # 组装完整演讲稿
+    full_script = []
+    for i, script_part in enumerate(script_parts, 1):
+        full_script.append(f"=== 幻灯片 {i}: {script_part['title']} ===")
+        full_script.append(script_part['script'])
+        full_script.append("")  # 空行分隔
+    
+    return "\n".join(full_script)
+```
+
+---
+
+## 📊 性能监控和调试
+
+### 性能分析
+```python
+import time
+import psutil
+from functools import wraps
+
+def performance_monitor(func):
+    """性能监控装饰器"""
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        # 记录开始状态
+        start_time = time.time()
+        start_memory = psutil.Process().memory_info().rss
+        
+        # 执行函数
+        result = func(*args, **kwargs)
+        
+        # 记录结束状态
+        end_time = time.time()
+        end_memory = psutil.Process().memory_info().rss
+        
+        # 输出性能指标
+        print(f"函数 {func.__name__} 性能统计:")
+        print(f"  执行时间: {end_time - start_time:.2f}秒")
+        print(f"  内存使用: {(end_memory - start_memory) / 1024 / 1024:.2f}MB")
+        
+        return result
+    return wrapper
+
+# 使用示例
+@performance_monitor
+def process_paper_with_monitoring(paper_path):
+    return process_pdf_enhanced(paper_path, {})
+```
+
+### 调试工具
+```python
+# 详细的调试信息收集
+def collect_debug_info(result: dict) -> str:
+    """收集详细的调试信息"""
+    debug_lines = [
+        "=== Paper2Meeting 调试报告 ===",
+        f"生成时间: {time.strftime('%Y-%m-%d %H:%M:%S')}",
+        "",
+        "## 处理统计",
+        f"- 总处理时间: {result.get('total_time', 0):.2f}秒",
+        f"- LLM优化时间: {result.get('optimization_time', 0):.2f}秒",
+        f"- LaTeX编译时间: {result.get('compile_time', 0):.2f}秒",
+        "",
+        "## 内容统计", 
+        f"- 输入文本长度: {len(result.get('input_text', ''))：,} 字符",
+        f"- 生成LaTeX长度: {len(result.get('latex_code', ''))：,} 字符",
+        f"- 幻灯片数量: {result.get('slides_count', 0)} 张",
+        "",
+        "## 质量指标",
+        f"- LLM优化: {'已应用' if result.get('optimization_applied') else '未应用'}",
+        f"- 编译成功: {'是' if result.get('compile_success') else '否'}",
+        "",
+        "## 警告和错误",
+    ]
+    
+    # 添加警告信息
+    for warning in result.get('warnings', []):
+        debug_lines.append(f"- ⚠️ {warning}")
+    
+    return "\n".join(debug_lines)
+```
+
+---
+
 ## 📝 最佳实践
 
 ### 1. 资源管理
@@ -443,10 +680,72 @@ with tempfile.TemporaryDirectory() as temp_dir:
     # 处理结果...
 ```
 
-### 2. 错误日志
+### 2. 错误处理和日志
 ```python
 import logging
 from loguru import logger
+
+# 配置详细日志
+logger.add("paper2meeting.log", 
+          format="{time} - {level} - {message}",
+          level="DEBUG")
+
+def robust_processing(paper_path: str):
+    """健壮的处理流程"""
+    try:
+        # 处理流程
+        result = process_paper(paper_path)
+        logger.success(f"处理成功: {paper_path}")
+        return result
+        
+    except Exception as e:
+        logger.error(f"处理失败: {paper_path}, 错误: {e}")
+        # 尝试恢复或降级处理
+        return fallback_processing(paper_path)
+```
+
+### 3. 配置管理
+```python
+# 使用环境变量配置
+import os
+from dotenv import load_dotenv
+
+load_dotenv()  # 加载.env文件
+
+# 推荐的配置方式
+config = {
+    'api_key': os.getenv('DASHSCOPE_API_KEY'),
+    'model': os.getenv('QWEN_MODEL', 'qwen3-14b'),
+    'max_slides': int(os.getenv('MAX_SLIDES', '20')),
+    'output_dir': os.getenv('OUTPUT_DIR', './output'),
+    'debug': os.getenv('DEBUG', 'False').lower() == 'true'
+}
+```
+
+### 4. 质量保证
+```python
+def validate_generation_result(result: EnhancedGenerationResult) -> List[str]:
+    """验证生成结果的质量"""
+    issues = []
+    
+    # 检查LaTeX语法
+    if not result.latex_code or len(result.latex_code) < 100:
+        issues.append("LaTeX代码太短或为空")
+    
+    # 检查幻灯片数量
+    if len(result.slides) < 3:
+        issues.append("幻灯片数量过少")
+    
+    # 检查编译结果
+    if result.compile_result and not result.compile_result.success:
+        issues.append("LaTeX编译失败")
+    
+    # 检查优化应用
+    if not result.optimization_applied and os.getenv('DASHSCOPE_API_KEY'):
+        issues.append("LLM优化未应用但API密钥可用")
+    
+    return issues
+```
 
 # 配置日志级别
 logger.add("paper2meeting.log", level="INFO")
