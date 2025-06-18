@@ -22,9 +22,16 @@ opencv-python==4.8.1.78
 Pillow==10.0.1
 paddleocr==2.7.0
 
-# 文本转语音
+# 文本转语音 (v0.3.2 增强)
 gTTS==2.4.0
 pydub==0.25.1
+edge-tts==6.1.9
+azure-cognitiveservices-speech==1.34.0
+
+# 音频处理 (v0.3.2 新增)
+librosa==0.10.1
+soundfile==0.12.1
+numpy==1.25.2
 
 # 视频处理
 moviepy==1.0.3

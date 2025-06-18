@@ -12,7 +12,7 @@ load_dotenv()
 PROJECT_INFO = {
     "name": "Paper2Meeting",
     "description": "自动化学术会议演示文稿生成系统 - 将科研论文转换为专业演示材料",
-    "version": "0.3.1",
+    "version": "0.3.2",
     "author": "Paper2Meeting Team",
     "repository": "https://github.com/username/Paper2Meeting",
     "documentation": "https://paper2meeting.readthedocs.io",
@@ -41,7 +41,7 @@ PROJECT_INFO = {
         "ai_models": ["Qwen-3-14B", "OpenAI GPT-4"],
         "pdf_processing": ["PyMuPDF", "pdfplumber"],
         "latex_engine": ["pdflatex", "xelatex", "lualatex"],
-        "tts_engines": ["gTTS", "Azure Speech"],
+        "tts_engines": ["Edge-TTS", "Azure Speech", "gTTS"],
         "frameworks": ["Python 3.8+", "LaTeX/Beamer"]
     },
     
@@ -80,9 +80,19 @@ class Config:
     LATEX_TIMEOUT = int(os.getenv('LATEX_TIMEOUT', '120'))
     TEXLIVE_PATH = os.getenv('TEXLIVE_PATH', '')  # 可选的TeXLive路径
     
-    # TTS配置
-    TTS_ENGINE = os.getenv('TTS_ENGINE', 'gtts')  # gtts 或 azure
-    TTS_LANGUAGE = os.getenv('TTS_LANGUAGE', 'zh-CN')
+    # TTS配置 (v0.3.2 增强)
+    TTS_ENGINE = os.getenv('TTS_ENGINE', 'edge')  # edge, azure, gtts
+    TTS_LANGUAGE = os.getenv('TTS_LANGUAGE', 'en-US')  # 改为英文默认
+    TTS_VOICE = os.getenv('TTS_VOICE', 'en-US-AriaNeural')  # 专业女声
+    TTS_RATE = os.getenv('TTS_RATE', '+0%')  # 语速
+    TTS_PITCH = os.getenv('TTS_PITCH', '+0Hz')  # 音调
+    
+    # 音频输出配置
+    AUDIO_FORMAT = 'mp3'
+    AUDIO_SAMPLE_RATE = 22050
+    AUDIO_BITRATE = '128k'
+    AUDIO_ADD_PAUSES = True
+    AUDIO_TRANSITION_PAUSE = 1.0
     
     # 生成配置
     MAX_SLIDES = int(os.getenv('MAX_SLIDES', '20'))

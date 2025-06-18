@@ -12,7 +12,7 @@ from typing import Optional, Dict, Any
 
 # 设置页面配置
 st.set_page_config(
-    page_title="Paper2Meeting v0.3.1",
+    page_title="Paper2Meeting v0.3.2",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -20,21 +20,22 @@ st.set_page_config(
 
 def main():
     """主界面"""
-    st.title("📊 Paper2Meeting v0.3.1")
-    st.subheader("学术论文到会议展示素材自动生成系统 - 增强版")
+    st.title("📊 Paper2Meeting v0.3.2")
+    st.subheader("学术论文到会议展示素材自动生成系统 - 多媒体版")
     
     st.markdown("""
     ### 🎯 功能概述
     
-    **Paper2Meeting** 完整端到端系统，现在支持：
+    **Paper2Meeting v0.3.2** 完整端到端多媒体系统，现在支持：
     - 📄 PDF论文智能解析
     - 🤖 LLM内容分析优化 (通义千问)
     - 📊 LaTeX Beamer幻灯片生成
     - 🔧 自动LaTeX编译生成PDF
     - 🎤 演讲稿自动生成
+    - 🔊 **TTS音频生成** (新功能!)
     - 📋 完整的错误处理和日志
     
-    **使用方法**: 上传PDF论文文件，配置API密钥，系统将自动生成专业的演示文稿PDF。
+    **使用方法**: 上传PDF论文文件，配置API密钥，系统将自动生成专业的演示文稿PDF和语音解说。
     """)
     
     # 侧边栏配置
@@ -82,6 +83,40 @@ def main():
             help="为幻灯片生成演讲稿"
         )
         
+        # 🆕 TTS音频生成配置
+        st.subheader("🔊 TTS音频设置")
+        generate_audio = st.checkbox(
+            "生成TTS音频", 
+            value=False,
+            help="为演示文稿生成语音解说（需要网络连接）"
+        )
+        
+        if generate_audio:
+            tts_engine = st.selectbox(
+                "TTS引擎",
+                ["edge", "gtts"],
+                index=0,
+                help="选择文本转语音引擎"
+            )
+            
+            tts_voice = st.selectbox(
+                "语音选择",
+                ["en-US-AriaNeural", "en-US-JennyNeural", "en-US-GuyNeural"],
+                index=0,
+                help="选择TTS语音"
+            )
+            
+            speech_rate = st.selectbox(
+                "语速",
+                ["-10%", "+0%", "+10%", "+20%"],
+                index=1,
+                help="调整语音播放速度"
+            )
+        else:
+            tts_engine = "edge"
+            tts_voice = "en-US-AriaNeural" 
+            speech_rate = "+0%"
+        
         show_debug = st.checkbox("显示调试信息", help="显示详细的处理过程信息")
         
         st.markdown("---")
@@ -98,7 +133,8 @@ def main():
         3. 📊 Beamer幻灯片生成
         4. 🔧 LaTeX自动编译
         5. 🎤 演讲稿生成
-        6. 📥 结果文件下载
+        6. 🔊 TTS音频生成 (可选)
+        7. 📥 结果文件下载
         """)
     
     # 主要功能区域
@@ -137,7 +173,8 @@ def main():
                 else:
                     process_uploaded_file(
                         uploaded_file, max_slides, optimize_content, 
-                        compile_latex, generate_script, show_debug
+                        compile_latex, generate_script, generate_audio,
+                        tts_engine, tts_voice, speech_rate, show_debug
                     )
     
     with col2:
@@ -166,12 +203,28 @@ def check_system_status():
             st.success("✅ API密钥已配置")
         else:
             st.warning("⚠️ API密钥未配置")
+        
+        # 🆕 检查TTS引擎状态
+        try:
+            from src.multimedia.tts_generator import create_tts_generator
+            tts = create_tts_generator()
+            engines = tts.test_engines()
+            
+            available_engines = [engine for engine, status in engines.items() if status]
+            if available_engines:
+                st.success(f"✅ TTS引擎可用: {', '.join(available_engines)}")
+            else:
+                st.warning("⚠️ TTS引擎不可用")
+                
+        except Exception as tts_error:
+            st.warning(f"⚠️ TTS引擎检查失败: {str(tts_error)}")
             
     except Exception as e:
         st.error(f"❌ 系统检查失败: {str(e)}")
 
 def process_uploaded_file(uploaded_file, max_slides: int, optimize_content: bool, 
-                         compile_latex: bool, generate_script: bool, show_debug: bool):
+                         compile_latex: bool, generate_script: bool, generate_audio: bool,
+                         tts_engine: str, tts_voice: str, speech_rate: str, show_debug: bool):
     """处理上传的文件"""
     with st.spinner("正在处理论文..."):
         try:
@@ -183,7 +236,8 @@ def process_uploaded_file(uploaded_file, max_slides: int, optimize_content: bool
             # 处理PDF
             result = process_pdf_enhanced(
                 temp_path, max_slides, optimize_content, 
-                compile_latex, generate_script, show_debug
+                compile_latex, generate_script, generate_audio,
+                tts_engine, tts_voice, speech_rate, show_debug
             )
             
             # 清理临时文件
@@ -204,7 +258,7 @@ def test_paper_1():
     paper_path = "examples/attention_is_all_you_need.pdf"
     if os.path.exists(paper_path):
         with st.spinner("正在处理测试论文1..."):
-            result = process_pdf_enhanced(paper_path, 15, True, True, True, True)
+            result = process_pdf_enhanced(paper_path, 15, True, True, True, False, "edge", "en-US-AriaNeural", "+0%", True)
             if result and result.get('success', False):
                 st.session_state['processing_result'] = result
                 st.rerun()
@@ -218,7 +272,7 @@ def test_paper_2():
     paper_path = "examples/AI-Empowered_Human_Research_Integrating_Brain_Science_and_Social_Sciences_Insights.pdf"
     if os.path.exists(paper_path):
         with st.spinner("正在处理测试论文2..."):
-            result = process_pdf_enhanced(paper_path, 15, True, True, True, True)
+            result = process_pdf_enhanced(paper_path, 15, True, True, True, False, "edge", "en-US-AriaNeural", "+0%", True)
             if result and result.get('success', False):
                 st.session_state['processing_result'] = result
                 st.rerun()
@@ -228,7 +282,8 @@ def test_paper_2():
         st.error("❌ 测试论文文件不存在")
 
 def process_pdf_enhanced(file_path: str, max_slides: int, optimize_content: bool,
-                        compile_latex: bool, generate_script: bool, show_debug: bool) -> dict:
+                        compile_latex: bool, generate_script: bool, generate_audio: bool,
+                        tts_engine: str, tts_voice: str, speech_rate: str, show_debug: bool) -> dict:
     """
     增强版PDF处理 - 完整端到端流程
     
@@ -238,6 +293,10 @@ def process_pdf_enhanced(file_path: str, max_slides: int, optimize_content: bool
         optimize_content: 是否启用LLM优化
         compile_latex: 是否自动编译LaTeX
         generate_script: 是否生成演讲稿
+        generate_audio: 是否生成TTS音频
+        tts_engine: TTS引擎选择
+        tts_voice: TTS语音选择
+        speech_rate: 语音播放速度
         show_debug: 是否显示调试信息
         
     Returns:
@@ -274,6 +333,8 @@ def process_pdf_enhanced(file_path: str, max_slides: int, optimize_content: bool
                 st.write("   - 启用LLM内容优化")
             if compile_latex:
                 st.write("   - 启用自动LaTeX编译")
+            if generate_audio:
+                st.write(f"   - 启用TTS音频生成 ({tts_engine}引擎)")
         
         # 使用增强型生成器
         result = generator.generate_presentation(
@@ -281,6 +342,7 @@ def process_pdf_enhanced(file_path: str, max_slides: int, optimize_content: bool
             max_slides=max_slides,
             optimize_content=optimize_content,
             compile_latex=compile_latex,
+            generate_audio=generate_audio,  # 🆕 新增参数
             output_dir="./output"
         )
         
@@ -296,6 +358,17 @@ def process_pdf_enhanced(file_path: str, max_slides: int, optimize_content: bool
                     st.write(f"   - PDF编译: ✅ 成功 ({result.compile_result.compile_time:.2f}秒)")
                 else:
                     st.write(f"   - PDF编译: ❌ 失败")
+            
+            # 🆕 显示音频生成结果
+            if hasattr(result, 'audio_result') and result.audio_result:
+                audio_result = result.audio_result
+                if audio_result.audio_file:
+                    st.write(f"   - TTS音频: ✅ 成功 ({audio_result.total_duration:.1f}秒, 用时{audio_result.generation_time:.1f}秒)")
+                    st.write(f"   - 使用引擎: {audio_result.engine_used}")
+                else:
+                    st.write(f"   - TTS音频: ❌ 失败")
+            elif generate_audio:
+                st.write(f"   - TTS音频: ❌ 生成失败或未启用")
         
         # 步骤3: 生成演讲稿
         script_content = ""
@@ -340,6 +413,7 @@ def process_pdf_enhanced(file_path: str, max_slides: int, optimize_content: bool
             'optimization_applied': result.optimization_applied,
             'warnings': result.warnings,
             'compile_result': result.compile_result,
+            'audio_result': getattr(result, 'audio_result', None),  # 🆕 添加音频结果
             'slides_info': [
                 {
                     'title': slide.title,
@@ -382,6 +456,10 @@ def display_results(result: dict, show_debug: bool):
     with info_col3:
         st.metric("生成时间", f"{result['generation_time']:.1f}秒")
         st.metric("LLM优化", "✅" if result['optimization_applied'] else "❌")
+        
+        # 🆕 显示音频信息
+        if result.get('audio_result') and result['audio_result'].audio_file:
+            st.metric("TTS音频", f"{result['audio_result'].total_duration:.1f}秒")
     
     # 显示摘要
     if result['abstract'] and result['abstract'] != "Abstract not found":
@@ -407,6 +485,49 @@ def display_results(result: dict, show_debug: bool):
                 if compile_result.log_content:
                     st.code(compile_result.log_content, language='text')
     
+    # 🆕 显示音频生成结果
+    if result.get('audio_result'):
+        audio_result = result['audio_result']
+        with st.expander("🔊 TTS音频生成结果"):
+            if audio_result.audio_file and os.path.exists(audio_result.audio_file):
+                st.success(f"✅ 音频生成成功")
+                col_audio1, col_audio2 = st.columns(2)
+                
+                with col_audio1:
+                    st.info(f"🎤 总时长: {audio_result.total_duration:.1f}秒")
+                    st.info(f"⏱️ 生成用时: {audio_result.generation_time:.1f}秒")
+                    st.info(f"🔧 使用引擎: {audio_result.engine_used}")
+                
+                with col_audio2:
+                    st.info(f"📊 音频片段: {len(audio_result.segments)}个")
+                    
+                    if audio_result.warnings:
+                        st.warning("⚠️ 警告信息:")
+                        for warning in audio_result.warnings:
+                            st.text(f"   • {warning}")
+                
+                # 音频播放器
+                st.subheader("🎵 音频预览")
+                try:
+                    with open(audio_result.audio_file, 'rb') as audio_file:
+                        audio_bytes = audio_file.read()
+                        st.audio(audio_bytes, format='audio/mp3')
+                except Exception as e:
+                    st.error(f"音频预览失败: {e}")
+                
+                # 音频片段详情
+                if audio_result.segments:
+                    st.subheader("📋 音频片段详情")
+                    for i, segment in enumerate(audio_result.segments):
+                        st.text(f"{i+1}. {segment.content_preview} ({segment.duration:.1f}秒)")
+                        
+            else:
+                st.error("❌ 音频生成失败")
+                if audio_result.warnings:
+                    st.warning("错误信息:")
+                    for warning in audio_result.warnings:
+                        st.text(f"   • {warning}")
+    
     # 显示警告信息
     if result.get('warnings'):
         with st.expander("⚠️ 警告信息"):
@@ -416,7 +537,7 @@ def display_results(result: dict, show_debug: bool):
     # 下载区域
     st.subheader("📥 下载结果")
     
-    col_download1, col_download2, col_download3 = st.columns(3)
+    col_download1, col_download2, col_download3, col_download4 = st.columns(4)
     
     with col_download1:
         if result.get('latex_code'):
@@ -449,6 +570,20 @@ def display_results(result: dict, show_debug: bool):
                     data=pdf_file.read(),
                     file_name="generated_slides.pdf",
                     mime="application/pdf"
+                )
+    
+    with col_download4:
+        # 🆕 音频下载（如果生成成功）
+        if (result.get('audio_result') and 
+            result['audio_result'].audio_file and 
+            os.path.exists(result['audio_result'].audio_file)):
+            
+            with open(result['audio_result'].audio_file, 'rb') as audio_file:
+                st.download_button(
+                    label="🔊 下载音频文件",
+                    data=audio_file.read(),
+                    file_name="presentation_audio.mp3",
+                    mime="audio/mp3"
                 )
     
     # 调试信息
@@ -506,11 +641,13 @@ def show_footer():
     col1, col2, col3 = st.columns(3)
     
     with col1:
-        st.markdown("### 🎯 v0.3.1 新功能")
+        st.markdown("### 🎯 v0.3.2 新功能")
         st.markdown("""
         - ✅ LLM智能内容优化
         - ✅ 自动LaTeX编译
         - ✅ 演讲稿自动生成
+        - 🆕 **TTS音频生成**
+        - 🆕 **多引擎支持**
         - ✅ 完整错误处理
         - ✅ 实时进度显示
         """)
@@ -522,17 +659,20 @@ def show_footer():
         - 📊 增强型Beamer生成器
         - 🔧 跨平台LaTeX编译
         - 🎨 智能内容优化
+        - 🔊 **Edge-TTS高质量语音**
+        - 🎵 **音频处理与优化**
         - 📋 模块化架构设计
         """)
     
     with col3:
         st.markdown("### 🔄 下一步计划")
         st.markdown("""
-        - 🔊 TTS音频生成
+        - ✅ **TTS音频生成** (已完成)
         - 🎬 视频自动合成
         - 🎨 学术海报生成
         - 📝 Word文档支持
         - 🌐 在线部署
+        - 🎯 多语言支持
         """)
 
 if __name__ == "__main__":

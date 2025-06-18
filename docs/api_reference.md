@@ -1,7 +1,7 @@
 # Paper2Meeting API 参考文档
 
-> 版本：v0.3.1  
-> 最后更新：2024-12-19
+> 版本：v0.3.2 Phase 1  
+> 最后更新：2025-06-18
 
 ## 📚 概述
 
@@ -15,6 +15,7 @@ src/
 ├── api/              # 外部API集成
 ├── generators/       # 内容生成模块
 ├── compilers/        # 编译器模块
+├── multimedia/       # 🆕 多媒体处理模块
 └── templates/        # 模板系统
 ```
 
@@ -157,7 +158,7 @@ generator = EnhancedBeamerGenerator()
 # 指定API密钥和TeXLive路径
 generator = EnhancedBeamerGenerator(
     qwen_api_key="your_api_key",
-    texlive_path="/usr/local/texlive/2024/bin/universal-darwin"
+    texlive_path="/usr/local/texlive/2025/bin/universal-darwin"
 )
 ```
 
@@ -172,6 +173,7 @@ generator = EnhancedBeamerGenerator(
 - `output_dir` (str, 可选): 输出目录
 - `optimize_content` (bool): 是否使用LLM优化内容 (默认True)
 - `compile_latex` (bool): 是否自动编译LaTeX (默认True)
+- `generate_audio` (bool): 🆕 是否生成TTS音频 (默认False)
 
 **示例：**
 ```python
@@ -188,12 +190,18 @@ result = generator.generate_presentation(
     max_slides=15,
     output_dir="./output",
     optimize_content=True,
-    compile_latex=True
+    compile_latex=True,
+    generate_audio=True  # 🆕 启用音频生成
 )
 
 # 检查结果
 if result.compile_result and result.compile_result.success:
     print(f"PDF生成成功: {result.compile_result.pdf_path}")
+    
+    # 🆕 检查音频结果
+    if hasattr(result, 'audio_result') and result.audio_result:
+        print(f"音频生成成功: {result.audio_result.audio_file}")
+        print(f"音频时长: {result.audio_result.total_duration:.1f}秒")
 else:
     print("生成失败，查看警告信息:", result.warnings)
 ```
@@ -224,6 +232,7 @@ class EnhancedGenerationResult:
     optimization_applied: bool          # 是否应用了优化
     generation_time: float              # 生成时间
     warnings: List[str]                 # 警告信息
+    audio_result: Optional[AudioGenerationResult] = None  # 🆕 音频生成结果
 ```
 
 ---
@@ -289,6 +298,214 @@ class CompileResult:
 
 ---
 
+## 🔊 TTS音频生成器 (TTSGenerator)
+
+### 导入
+```python
+from src.multimedia.tts_generator import create_tts_generator, TTSGenerator, ScriptSegment, TTSConfig
+from src.multimedia.audio_processor import AudioProcessor
+```
+
+### 初始化
+```python
+# 使用默认配置
+tts = create_tts_generator()
+
+# 使用自定义配置
+config = TTSConfig(
+    preferred_engine="edge",
+    voice="en-US-AriaNeural",
+    rate="+10%",
+    academic_pronunciation=True
+)
+tts = TTSGenerator(config)
+```
+
+### 主要方法
+
+#### `generate_presentation_audio(scripts: List[ScriptSegment], output_dir: str) -> AudioGenerationResult`
+为演示文稿生成音频。
+
+**参数：**
+- `scripts` (List[ScriptSegment]): 演讲稿片段列表
+- `output_dir` (str): 输出目录
+
+**返回：**
+- `AudioGenerationResult`: 音频生成结果
+
+**示例：**
+```python
+from src.multimedia.tts_generator import create_tts_generator, ScriptSegment
+
+# 创建TTS生成器
+tts = create_tts_generator()
+
+# 准备演讲稿
+scripts = [
+    ScriptSegment(
+        content="Welcome to our presentation about attention mechanisms.",
+        slide_index=0,
+        slide_title="Introduction",
+        estimated_duration=8.0
+    ),
+    ScriptSegment(
+        content="The transformer architecture revolutionized NLP.",
+        slide_index=1,
+        slide_title="Background", 
+        estimated_duration=10.0
+    )
+]
+
+# 生成音频
+result = tts.generate_presentation_audio(scripts, output_dir="./output")
+
+print(f"音频文件: {result.audio_file}")
+print(f"总时长: {result.total_duration:.1f}秒")
+print(f"使用引擎: {result.engine_used}")
+```
+
+#### `test_engines() -> Dict[str, bool]`
+测试TTS引擎可用性。
+
+**返回：**
+- `Dict[str, bool]`: 引擎名称到可用性的映射
+
+#### `estimate_speech_duration(text: str, wpm: int = 150) -> float`
+估算语音时长。
+
+**参数：**
+- `text` (str): 要转换的文本
+- `wpm` (int): 每分钟单词数
+
+**返回：**
+- `float`: 估算时长（秒）
+
+### ScriptSegment 数据结构
+```python
+@dataclass
+class ScriptSegment:
+    content: str              # 演讲内容
+    slide_index: int          # 幻灯片索引
+    slide_title: str          # 幻灯片标题
+    estimated_duration: float # 预估时长(秒)
+    slide_type: str = "content" # 幻灯片类型
+```
+
+### AudioGenerationResult 数据结构
+```python
+@dataclass 
+class AudioGenerationResult:
+    audio_file: str                    # 最终音频文件路径
+    segments: List[AudioSegmentInfo]   # 音频片段信息列表
+    total_duration: float              # 总时长(秒)
+    quality_metrics: AudioQualityMetrics # 质量指标
+    engine_used: str                   # 使用的TTS引擎
+    generation_time: float             # 生成时间(秒)
+    warnings: List[str]                # 警告信息
+```
+
+### TTSConfig 配置结构
+```python
+@dataclass
+class TTSConfig:
+    # 引擎配置
+    preferred_engine: str = "edge"
+    fallback_engines: List[str] = ["gtts"]
+    
+    # 语音配置
+    voice: str = "en-US-AriaNeural"
+    rate: str = "+0%"      # 语速调整
+    pitch: str = "+0Hz"    # 音调调整
+    volume: str = "+0%"    # 音量调整
+    
+    # 输出配置
+    audio_format: str = "mp3"
+    sample_rate: int = 22050
+    bitrate: str = "128k"
+    
+    # 学术优化
+    add_pauses: bool = True
+    academic_pronunciation: bool = True
+    slide_transition_pause: float = 1.0
+```
+
+---
+
+## 🎵 音频处理器 (AudioProcessor)
+
+### 导入
+```python
+from src.multimedia.audio_processor import AudioProcessor, AudioQualityMetrics
+```
+
+### 初始化
+```python
+# 使用默认配置
+processor = AudioProcessor()
+
+# 自定义配置
+processor = AudioProcessor(
+    target_sample_rate=22050,
+    target_bitrate="128k"
+)
+```
+
+### 主要方法
+
+#### `enhance_quality(audio_file: str, normalize_volume: bool = True, **kwargs) -> str`
+增强音频质量。
+
+**参数：**
+- `audio_file` (str): 输入音频文件
+- `normalize_volume` (bool): 是否音量标准化
+- `**kwargs`: 其他增强选项
+
+**返回：**
+- `str`: 增强后的音频文件路径
+
+#### `concatenate_audio(audio_files: List[str], crossfade_duration: float = 0.1) -> str`
+合并音频文件。
+
+**参数：**
+- `audio_files` (List[str]): 音频文件列表
+- `crossfade_duration` (float): 交叉淡化时长
+
+**返回：**
+- `str`: 合并后的音频文件路径
+
+#### `generate_silence(duration: float, output_path: Optional[str] = None) -> str`
+生成静音文件。
+
+**参数：**
+- `duration` (float): 静音时长(秒)
+- `output_path` (str, 可选): 输出路径
+
+**返回：**
+- `str`: 静音文件路径
+
+#### `get_audio_duration(audio_file: str) -> float`
+获取音频时长。
+
+**参数：**
+- `audio_file` (str): 音频文件路径
+
+**返回：**
+- `float`: 音频时长(秒)
+
+### AudioQualityMetrics 数据结构
+```python
+@dataclass
+class AudioQualityMetrics:
+    sample_rate: int          # 采样率
+    channels: int             # 声道数
+    bitrate: str              # 比特率
+    duration: float           # 时长
+    file_size: int            # 文件大小(字节)
+    format: str               # 音频格式
+```
+
+---
+
 ## 🎨 模板系统
 
 ### 基础Beamer模板
@@ -334,7 +551,89 @@ else:
         print(f"⚠️  {warning}")
 ```
 
-### 高级自定义流程
+### 🆕 多媒体音频生成流程
+```python
+from src.parsers.pdf_parser import PDFParser
+from src.generators.enhanced_beamer_generator import EnhancedBeamerGenerator
+from src.multimedia.tts_generator import create_tts_generator
+
+# 1. 解析PDF
+parser = PDFParser()
+pdf_content = parser.parse("research_paper.pdf")
+
+# 2. 生成带音频的演示文稿
+generator = EnhancedBeamerGenerator()
+result = generator.generate_presentation(
+    pdf_content=pdf_content,
+    max_slides=15,
+    optimize_content=True,
+    compile_latex=True,
+    generate_audio=True  # 🆕 启用音频生成
+)
+
+# 3. 检查结果
+if result.compile_result and result.compile_result.success:
+    print(f"✅ 演示文稿生成成功: {result.compile_result.pdf_path}")
+    
+    # 检查音频结果
+    if hasattr(result, 'audio_result') and result.audio_result:
+        audio_result = result.audio_result
+        print(f"🔊 音频生成成功: {audio_result.audio_file}")
+        print(f"⏱️ 音频时长: {audio_result.total_duration:.1f}秒")
+        print(f"🎤 使用引擎: {audio_result.engine_used}")
+    else:
+        print("⚠️ 音频生成失败或未启用")
+```
+
+### 🆕 独立TTS音频生成
+```python
+from src.multimedia.tts_generator import create_tts_generator, ScriptSegment, TTSConfig
+
+# 1. 配置TTS
+config = TTSConfig(
+    preferred_engine="edge",
+    voice="en-US-AriaNeural",
+    rate="+10%",
+    academic_pronunciation=True
+)
+
+# 2. 创建TTS生成器
+tts = create_tts_generator(config)
+
+# 3. 准备演讲稿
+scripts = [
+    ScriptSegment(
+        content="Welcome to our research presentation on transformer architectures.",
+        slide_index=0,
+        slide_title="Introduction",
+        estimated_duration=8.0
+    ),
+    ScriptSegment(
+        content="The attention mechanism, introduced by Bahdanau et al., revolutionized sequence-to-sequence models.",
+        slide_index=1,
+        slide_title="Background",
+        estimated_duration=12.0
+    )
+]
+
+# 4. 生成音频
+result = tts.generate_presentation_audio(scripts, output_dir="./output")
+
+# 5. 处理结果
+if result.audio_file:
+    print(f"✅ 音频生成成功: {result.audio_file}")
+    print(f"📊 性能统计:")
+    print(f"   - 总时长: {result.total_duration:.1f}秒")
+    print(f"   - 生成时间: {result.generation_time:.1f}秒") 
+    print(f"   - 使用引擎: {result.engine_used}")
+    print(f"   - 音频片段: {len(result.segments)}个")
+else:
+    print("❌ 音频生成失败")
+    for warning in result.warnings:
+        print(f"⚠️  {warning}")
+```
+
+### 高级自定义流程  
 ```python
 # 1. 分步骤处理
 parser = PDFParser()
@@ -359,6 +658,35 @@ result = generator.generate_presentation(
 
 # 5. 生成演讲稿
 script = generator.generate_presentation_script(result.slides)
+
+# 6. 🆕 自定义音频处理
+from src.multimedia.tts_generator import create_tts_generator, ScriptSegment
+from src.multimedia.audio_processor import AudioProcessor
+
+# 转换演讲稿格式
+script_segments = [
+    ScriptSegment(
+        content=slide.get('script', ''),
+        slide_index=i,
+        slide_title=slide.get('title', f'Slide {i+1}'),
+        estimated_duration=len(slide.get('script', '').split()) / 2.5  # 估算时长
+    )
+    for i, slide in enumerate(script)
+]
+
+# 生成音频
+tts = create_tts_generator()
+audio_result = tts.generate_presentation_audio(script_segments, "./output")
+
+# 后处理音频
+if audio_result.audio_file:
+    processor = AudioProcessor()
+    enhanced_audio = processor.enhance_quality(
+        audio_result.audio_file,
+        normalize_volume=True,
+        apply_compression=True
+    )
+    print(f"增强音频: {enhanced_audio}")
 ```
 
 ---

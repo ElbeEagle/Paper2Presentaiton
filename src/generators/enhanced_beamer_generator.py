@@ -1,6 +1,6 @@
 """
 增强版Beamer幻灯片生成器
-集成Qwen API智能优化和LaTeX自动编译功能
+集成Qwen API智能优化、LaTeX自动编译和TTS音频生成功能
 """
 
 import os
@@ -16,6 +16,16 @@ from src.generators.beamer_generator import BeamerGenerator, SlideContent
 from src.parsers.pdf_parser import PDFContent
 from config import Config
 
+# TTS功能导入
+try:
+    from src.multimedia.tts_generator import TTSGenerator, create_tts_generator, AudioGenerationResult, ScriptSegment
+    from src.multimedia.audio_processor import AudioProcessor
+    TTS_AVAILABLE = True
+    logger.info("TTS模块导入成功")
+except ImportError as e:
+    TTS_AVAILABLE = False
+    logger.warning(f"TTS模块不可用: {e}")
+
 
 @dataclass
 class EnhancedGenerationResult:
@@ -26,12 +36,15 @@ class EnhancedGenerationResult:
     optimization_applied: bool
     generation_time: float
     warnings: List[str]
+    # v0.3.2 新增音频功能
+    audio_result: Optional[AudioGenerationResult] = None
+    presentation_scripts: Optional[List[Dict[str, Any]]] = None
 
 
 class EnhancedBeamerGenerator:
     """
     增强版Beamer幻灯片生成器
-    支持LLM智能优化和自动LaTeX编译
+    支持LLM智能优化、自动LaTeX编译和TTS音频生成
     """
     
     def __init__(self, qwen_api_key: Optional[str] = None, texlive_path: Optional[str] = None):
@@ -65,16 +78,32 @@ class EnhancedBeamerGenerator:
             self.latex_compiler = None
             self.latex_available = False
         
+        # 初始化TTS生成器
+        if TTS_AVAILABLE:
+            try:
+                self.tts_generator = create_tts_generator(preferred_engine="edge")
+                self.tts_available = True
+                logger.info("TTS生成器初始化成功")
+            except Exception as e:
+                logger.warning(f"TTS生成器初始化失败: {e}")
+                self.tts_generator = None
+                self.tts_available = False
+        else:
+            self.tts_generator = None
+            self.tts_available = False
+        
         # 生成配置
         self.max_slides = Config.MAX_SLIDES
         self.enable_optimization = True
         self.auto_compile = True
+        self.generate_audio = False  # 默认关闭音频生成
     
     def generate_presentation(self, pdf_content: PDFContent, 
                             max_slides: Optional[int] = None,
                             output_dir: Optional[str] = None,
                             optimize_content: bool = True,
-                            compile_latex: bool = True) -> EnhancedGenerationResult:
+                            compile_latex: bool = True,
+                            generate_audio: bool = False) -> EnhancedGenerationResult:
         """
         生成完整的演示文稿
         
@@ -84,6 +113,7 @@ class EnhancedBeamerGenerator:
             output_dir: 输出目录
             optimize_content: 是否使用LLM优化内容
             compile_latex: 是否自动编译LaTeX
+            generate_audio: 是否生成TTS音频 (v0.3.2 新增)
             
         Returns:
             EnhancedGenerationResult: 增强生成结果
@@ -137,6 +167,40 @@ class EnhancedBeamerGenerator:
         elif compile_latex and not self.latex_available:
             warnings.append("LaTeX编译器不可用，跳过编译")
         
+        # 5. 生成演讲稿和TTS音频 (v0.3.2 新增)
+        presentation_scripts = None
+        audio_result = None
+        
+        if generate_audio:
+            logger.info("生成演讲稿和TTS音频...")
+            try:
+                # 生成演讲稿
+                presentation_scripts = self.generate_presentation_script(optimized_slides)
+                
+                if presentation_scripts and self.tts_available:
+                    # 确保音频输出目录
+                    audio_output_dir = output_dir or Config.OUTPUT_DIR
+                    audio_output_dir = os.path.join(audio_output_dir, "audio")
+                    
+                    # 转换为TTS所需格式
+                    script_segments = self._convert_scripts_to_segments(presentation_scripts)
+                    
+                    # 生成音频
+                    audio_result = self.tts_generator.generate_presentation_audio(
+                        script_segments, audio_output_dir
+                    )
+                    
+                    logger.info(f"TTS音频生成完成: {audio_result.total_duration:.2f}秒")
+                    
+                elif not presentation_scripts:
+                    warnings.append("演讲稿生成失败，跳过音频生成")
+                elif not self.tts_available:
+                    warnings.append("TTS引擎不可用，跳过音频生成")
+                    
+            except Exception as e:
+                logger.error(f"音频生成失败: {e}")
+                warnings.append(f"音频生成失败: {e}")
+        
         generation_time = time.time() - start_time
         logger.info(f"增强生成完成，用时: {generation_time:.2f}秒")
         
@@ -146,7 +210,9 @@ class EnhancedBeamerGenerator:
             compile_result=compile_result,
             optimization_applied=optimization_applied,
             generation_time=generation_time,
-            warnings=warnings
+            warnings=warnings,
+            audio_result=audio_result,
+            presentation_scripts=presentation_scripts
         )
     
     def _optimize_slides_with_llm(self, slides: List[SlideContent], 
@@ -289,6 +355,56 @@ class EnhancedBeamerGenerator:
         
         return scripts
     
+    def _convert_scripts_to_segments(self, scripts: List[Dict[str, Any]]) -> List[ScriptSegment]:
+        """
+        将演讲稿转换为TTS所需的格式
+        
+        Args:
+            scripts: 演讲稿列表
+            
+        Returns:
+            List[ScriptSegment]: TTS片段列表
+        """
+        if not TTS_AVAILABLE:
+            return []
+        
+        segments = []
+        for script in scripts:
+            segment = ScriptSegment(
+                content=script['script'],
+                slide_index=script['slide_index'],
+                slide_title=script['slide_title'],
+                estimated_duration=script.get('estimated_duration', 10.0),
+                slide_type=script.get('slide_type', 'content')
+            )
+            segments.append(segment)
+        
+        return segments
+    
+    def estimate_presentation_duration(self, slides: List[SlideContent]) -> float:
+        """
+        估算演示时长
+        
+        Args:
+            slides: 幻灯片列表
+            
+        Returns:
+            float: 估算时长（分钟）
+        """
+        if not self.tts_available:
+            # 使用简单估算
+            return len(slides) * (Config.SLIDE_DURATION / 60.0)
+        
+        total_duration = 0.0
+        for slide in slides:
+            if slide.slide_type not in ["title", "outline"]:
+                text_length = len(slide.content)
+                # 基于文本长度估算
+                estimated_seconds = self.tts_generator.estimate_speech_duration(slide.content)
+                total_duration += estimated_seconds
+        
+        return total_duration / 60.0  # 转换为分钟
+    
     def optimize_latex_content(self, latex_code: str, context: str = "") -> str:
         """
         优化LaTeX内容的表达
@@ -325,6 +441,10 @@ class EnhancedBeamerGenerator:
                 "available": self.latex_available,
                 "status": "检测成功" if self.latex_available else "未找到"
             },
+            "tts_generator": {
+                "available": self.tts_available,
+                "status": "可用" if self.tts_available else "不可用"
+            },
             "overall_status": self.llm_available or self.latex_available
         }
         
@@ -345,6 +465,15 @@ class EnhancedBeamerGenerator:
             except Exception as e:
                 validation_result["latex_compiler"]["validation_error"] = str(e)
         
+        # 测试TTS引擎
+        if self.tts_available:
+            try:
+                tts_test_results = self.tts_generator.test_engines()
+                validation_result["tts_generator"]["engines"] = tts_test_results
+                validation_result["tts_generator"]["available_engines"] = list(tts_test_results.keys())
+            except Exception as e:
+                validation_result["tts_generator"]["test_error"] = str(e)
+        
         return validation_result
     
     def set_generation_config(self, **kwargs):
@@ -363,8 +492,12 @@ class EnhancedBeamerGenerator:
         if 'auto_compile' in kwargs:
             self.auto_compile = kwargs['auto_compile']
         
+        if 'generate_audio' in kwargs:
+            self.generate_audio = kwargs['generate_audio']
+        
         logger.info(f"生成配置已更新: max_slides={self.max_slides}, "
-                   f"optimization={self.enable_optimization}, auto_compile={self.auto_compile}")
+                   f"optimization={self.enable_optimization}, auto_compile={self.auto_compile}, "
+                   f"generate_audio={self.generate_audio}")
 
 
 # 工厂函数
@@ -394,10 +527,17 @@ if __name__ == "__main__":
         print("环境验证结果:")
         print(f"✅ Qwen API: {validation['qwen_api']['available']}")
         print(f"✅ LaTeX编译器: {validation['latex_compiler']['available']}")
+        print(f"✅ TTS生成器: {validation['tts_generator']['available']}")
         print(f"✅ 整体状态: {validation['overall_status']}")
         
+        if validation['tts_generator']['available']:
+            engines = validation['tts_generator'].get('engines', {})
+            print("TTS引擎状态:")
+            for engine, status in engines.items():
+                print(f"  {engine}: {'✅' if status else '❌'}")
+        
         if validation['overall_status']:
-            print("🎉 增强版生成器准备就绪!")
+            print("🎉 增强版生成器准备就绪! (包含TTS功能)")
         else:
             print("⚠️  部分功能不可用")
             

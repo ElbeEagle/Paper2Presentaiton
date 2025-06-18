@@ -7,6 +7,8 @@ Paper2Meeting 快速测试脚本
 1. 基本测试（无LLM优化）：python run_test.py
 2. 完整测试（需要API密钥）：python run_test.py --api-key YOUR_KEY
 3. 测试单个文件：python run_test.py --paper examples/attention_is_all_you_need.pdf
+4. 测试特定功能：python run_test.py --test-feature audio
+5. 运行所有功能测试：python run_test.py --test-all
 """
 
 import os
@@ -21,6 +23,11 @@ def main():
     parser.add_argument('--web', action='store_true', help='启动Web界面')
     parser.add_argument('--full-test', action='store_true', help='运行完整端到端测试')
     
+    # 新增：功能测试选项
+    parser.add_argument('--test-feature', type=str, help='测试特定功能 (例如: parser, generator, compiler, audio, video, poster)')
+    parser.add_argument('--test-all', action='store_true', help='运行所有功能测试')
+    parser.add_argument('--list-tests', action='store_true', help='列出所有可用的功能测试')
+    
     args = parser.parse_args()
     
     # 设置API密钥
@@ -28,7 +35,19 @@ def main():
         os.environ['DASHSCOPE_API_KEY'] = args.api_key
         print(f"✅ API密钥已设置")
     
-    if args.web:
+    if args.list_tests:
+        # 列出所有可用测试
+        list_available_tests()
+        
+    elif args.test_feature:
+        # 运行特定功能测试
+        run_feature_test(args.test_feature)
+        
+    elif args.test_all:
+        # 运行所有功能测试
+        run_all_tests()
+        
+    elif args.web:
         # 启动Web界面
         print("🚀 启动Paper2Meeting Web界面...")
         os.system("streamlit run app.py")
@@ -50,6 +69,164 @@ def main():
         # 默认：运行基本测试
         print("🎯 运行基本功能测试...")
         run_basic_test()
+
+def get_test_mapping():
+    """获取功能测试映射表"""
+    return {
+        # 核心功能测试
+        'parser': 'tests/test_pdf_parser.py',
+        'generator': 'tests/test_beamer_generator.py',
+        'compiler': 'tests/test_latex_compiler.py',
+        'api': 'tests/test_qwen_client.py',
+        
+        # 扩展功能测试
+        'audio': 'tests/test_audio_generation.py',
+        'video': 'tests/test_video_synthesis.py',
+        'poster': 'tests/test_poster_generation.py',
+        'template': 'tests/test_template_system.py',
+        
+        # 集成测试
+        'integration': 'tests/test_integration.py',
+        'performance': 'tests/test_performance.py',
+        'environment': 'tests/test_environment.py'
+    }
+
+def list_available_tests():
+    """列出所有可用的功能测试"""
+    test_mapping = get_test_mapping()
+    
+    print("📋 可用的功能测试:")
+    print("="*50)
+    
+    # 按类别分组显示
+    core_tests = ['parser', 'generator', 'compiler', 'api']
+    extended_tests = ['audio', 'video', 'poster', 'template']
+    integration_tests = ['integration', 'performance', 'environment']
+    
+    print("🔧 核心功能测试:")
+    for test_name in core_tests:
+        test_file = test_mapping[test_name]
+        exists = "✅" if os.path.exists(test_file) else "❌"
+        print(f"   {exists} {test_name:<12} - {test_file}")
+    
+    print("\n🎨 扩展功能测试:")
+    for test_name in extended_tests:
+        test_file = test_mapping[test_name]
+        exists = "✅" if os.path.exists(test_file) else "❌"
+        print(f"   {exists} {test_name:<12} - {test_file}")
+    
+    print("\n🔍 集成测试:")
+    for test_name in integration_tests:
+        test_file = test_mapping[test_name]
+        exists = "✅" if os.path.exists(test_file) else "❌"
+        print(f"   {exists} {test_name:<12} - {test_file}")
+    
+    print("\n💡 使用方法:")
+    print("   python run_test.py --test-feature parser")
+    print("   python run_test.py --test-all")
+    print("   python tests/test_pdf_parser.py  (直接运行)")
+
+def run_feature_test(feature_name: str):
+    """运行特定功能测试"""
+    test_mapping = get_test_mapping()
+    
+    if feature_name not in test_mapping:
+        print(f"❌ 未找到功能测试: {feature_name}")
+        print(f"可用测试: {', '.join(test_mapping.keys())}")
+        print("使用 --list-tests 查看详细列表")
+        return
+    
+    test_script = test_mapping[feature_name]
+    
+    if not os.path.exists(test_script):
+        print(f"❌ 测试脚本不存在: {test_script}")
+        print(f"💡 请先创建测试脚本，参考: tests/test_template.py")
+        return
+    
+    print(f"🧪 运行 {feature_name} 功能测试...")
+    print(f"📄 测试脚本: {test_script}")
+    print("-" * 40)
+    
+    # 构建命令
+    cmd = f"python {test_script}"
+    
+    # 传递API密钥
+    if os.getenv('DASHSCOPE_API_KEY'):
+        cmd += f" --api-key {os.getenv('DASHSCOPE_API_KEY')}"
+    
+    # 执行测试
+    result = os.system(cmd)
+    
+    if result == 0:
+        print(f"\n✅ {feature_name} 测试完成")
+    else:
+        print(f"\n❌ {feature_name} 测试失败 (退出码: {result})")
+
+def run_all_tests():
+    """运行所有功能测试"""
+    test_mapping = get_test_mapping()
+    
+    print("🧪 运行所有功能测试...")
+    print("="*50)
+    
+    # 按优先级顺序运行测试
+    test_order = [
+        'environment',  # 首先检查环境
+        'parser',       # 核心解析功能
+        'api',          # API连接
+        'generator',    # 生成器
+        'compiler',     # 编译器
+        'template',     # 模板系统
+        'integration',  # 集成测试
+        'audio',        # 扩展功能
+        'video',
+        'poster',
+        'performance'   # 性能测试
+    ]
+    
+    passed_tests = []
+    failed_tests = []
+    skipped_tests = []
+    
+    for test_name in test_order:
+        if test_name not in test_mapping:
+            continue
+            
+        test_script = test_mapping[test_name]
+        
+        if not os.path.exists(test_script):
+            print(f"⏭️  跳过 {test_name}: 测试脚本不存在")
+            skipped_tests.append(test_name)
+            continue
+        
+        print(f"\n🔍 测试 {test_name}...")
+        
+        # 构建命令
+        cmd = f"python {test_script}"
+        if os.getenv('DASHSCOPE_API_KEY'):
+            cmd += f" --api-key {os.getenv('DASHSCOPE_API_KEY')}"
+        
+        # 执行测试
+        result = os.system(cmd)
+        
+        if result == 0:
+            print(f"   ✅ {test_name} 通过")
+            passed_tests.append(test_name)
+        else:
+            print(f"   ❌ {test_name} 失败")
+            failed_tests.append(test_name)
+    
+    # 汇总结果
+    print("\n" + "="*50)
+    print("📊 测试汇总:")
+    print(f"   ✅ 通过: {len(passed_tests)} ({', '.join(passed_tests) if passed_tests else '无'})")
+    print(f"   ❌ 失败: {len(failed_tests)} ({', '.join(failed_tests) if failed_tests else '无'})")
+    print(f"   ⏭️  跳过: {len(skipped_tests)} ({', '.join(skipped_tests) if skipped_tests else '无'})")
+    
+    if failed_tests:
+        print(f"\n💡 失败的测试可以单独运行进行调试:")
+        for test_name in failed_tests:
+            print(f"   python run_test.py --test-feature {test_name}")
 
 def test_single_paper(paper_path: str):
     """测试单个论文"""
@@ -131,8 +308,8 @@ def run_basic_test():
     # 检查测试文件
     test_papers = [
         "examples/attention_is_all_you_need.pdf",
-        "examples/AI-Empowered_Human_Research_Integrating_Brain_Science_and_Social_Sciences_Insights.pdf",
-        "examples/Critical_Review_of_AI-Driven_Human_Research_Intelligence_Integrating_3C_Theory_of_Cognition_Emotion_and_Thinking_in_Human-AI_Interaction.pdf"
+        "examples/AI-Empowered.pdf",
+        "examples/Critical_Review.pdf"
     ]
     
     print("\n📄 检查测试论文...")
@@ -156,9 +333,11 @@ def run_basic_test():
     print("\n" + "="*50)
     print("🎉 基本测试完成！")
     print("\n💡 下一步:")
+    print("   - 查看功能测试: python run_test.py --list-tests")
+    print("   - 运行功能测试: python run_test.py --test-feature parser")
+    print("   - 运行所有测试: python run_test.py --test-all")
     print("   - 运行完整测试: python run_test.py --full-test")
     print("   - 启动Web界面: python run_test.py --web")
-    print("   - 配置API密钥: python run_test.py --api-key YOUR_KEY --paper examples/attention_is_all_you_need.pdf")
 
 if __name__ == "__main__":
     main() 
