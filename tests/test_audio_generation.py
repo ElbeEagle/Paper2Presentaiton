@@ -87,11 +87,11 @@ def run_tests(verbose: bool = False, quick: bool = False) -> bool:
     result = test_audio_processing(verbose)
     test_results.append(("音频处理", result))
     
-    # 测试5：增强生成器集成（如果有API密钥）
+    # 测试5：演示协调器集成（如果有API密钥）
     if os.getenv('DASHSCOPE_API_KEY'):
-        print("\n5️⃣ 测试增强生成器集成...")
+        print("\n5️⃣ 测试演示协调器集成...")
         result = test_enhanced_generator_integration(verbose)
-        test_results.append(("增强生成器集成", result))
+        test_results.append(("演示协调器集成", result))
     
     # 测试6：音频生成（如果有可用引擎且非快速模式）
     if engines and not quick:
@@ -172,9 +172,13 @@ def test_imports(verbose: bool = False) -> bool:
         
         print("   ✅ TTS模块导入成功")
         
-        # 导入增强生成器
-        from src.generators.enhanced_beamer_generator import EnhancedBeamerGenerator, create_enhanced_generator
-        print("   ✅ 增强生成器导入成功")
+        # 导入新架构模块
+        from src.generators.enhanced_beamer_generator import EnhancedBeamerGenerator
+        from src.generators.script_generator import ScriptGenerator
+        from src.orchestrators.presentation_orchestrator import PresentationOrchestrator
+        
+        print("   ✅ 生成器模块导入成功")
+        print("   ✅ 演示协调器导入成功")
         
         return True
         
@@ -257,41 +261,49 @@ def test_audio_processing(verbose: bool = False) -> bool:
         return False
 
 def test_enhanced_generator_integration(verbose: bool = False) -> bool:
-    """测试增强生成器TTS集成"""
+    """测试演示协调器音频集成"""
     try:
-        from src.generators.enhanced_beamer_generator import create_enhanced_generator
+        from src.orchestrators.presentation_orchestrator import PresentationOrchestrator
         
-        # 创建增强生成器
-        generator = create_enhanced_generator()
+        # 创建演示协调器
+        orchestrator = PresentationOrchestrator()
         
         # 验证环境
-        validation = generator.validate_environment()
+        validation = orchestrator.validate_environment()
         
-        print("   🚀 增强生成器环境验证:")
-        components = ['qwen_api', 'latex_compiler', 'tts_generator']
+        print("   🚀 演示协调器环境验证:")
+        components = ['beamer_generator', 'script_generator', 'tts_generator']
         for component in components:
             if component in validation:
                 status = "✅" if validation[component]['available'] else "❌"
-                print(f"     {component:<15}: {status}")
+                print(f"     {component:<18}: {status}")
         
         # 显示TTS引擎详情
         if validation.get('tts_generator', {}).get('available', False):
-            engines = validation['tts_generator'].get('engines', {})
-            if engines:
+            details = validation['tts_generator'].get('details', {})
+            if details and 'engines' in details:
+                engines = details['engines']
                 print("     TTS引擎详情:")
                 for engine, status in engines.items():
                     print(f"       {engine}: {'✅' if status else '❌'}")
         
-        overall_status = validation.get('overall_status', False)
-        if overall_status:
-            print("   ✅ 增强生成器环境验证通过")
-        else:
-            print("   ⚠️  增强生成器环境验证部分失败")
+        overall_status = validation.get('overall_ready', False)
+        multimedia_ready = validation.get('multimedia_ready', False)
         
-        return overall_status
+        if overall_status:
+            print("   ✅ 演示协调器环境验证通过")
+        else:
+            print("   ⚠️  演示协调器环境验证部分失败")
+        
+        if multimedia_ready:
+            print("   ✅ 多媒体功能可用")
+        else:
+            print("   ⚠️  多媒体功能不可用")
+        
+        return overall_status and multimedia_ready
         
     except Exception as e:
-        print(f"   ❌ 增强生成器测试失败: {e}")
+        print(f"   ❌ 演示协调器测试失败: {e}")
         if verbose:
             traceback.print_exc()
         return False

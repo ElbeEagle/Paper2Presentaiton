@@ -79,9 +79,13 @@ def get_test_mapping():
         'compiler': 'tests/test_latex_compiler.py',
         'api': 'tests/test_qwen_client.py',
         
+        # 新架构功能测试  
+        'script': 'tests/test_script_generator.py',
+        'orchestrator': 'tests/test_orchestrator.py',
+        
         # 扩展功能测试
         'audio': 'tests/test_audio_generation.py',
-        'video': 'tests/test_video_synthesis.py',
+        'video': 'tests/test_video_generation.py',
         'poster': 'tests/test_poster_generation.py',
         'template': 'tests/test_template_system.py',
         
@@ -100,11 +104,18 @@ def list_available_tests():
     
     # 按类别分组显示
     core_tests = ['parser', 'generator', 'compiler', 'api']
+    architecture_tests = ['script', 'orchestrator']
     extended_tests = ['audio', 'video', 'poster', 'template']
     integration_tests = ['integration', 'performance', 'environment']
     
     print("🔧 核心功能测试:")
     for test_name in core_tests:
+        test_file = test_mapping[test_name]
+        exists = "✅" if os.path.exists(test_file) else "❌"
+        print(f"   {exists} {test_name:<12} - {test_file}")
+    
+    print("\n🏗️  新架构测试:")
+    for test_name in architecture_tests:
         test_file = test_mapping[test_name]
         exists = "✅" if os.path.exists(test_file) else "❌"
         print(f"   {exists} {test_name:<12} - {test_file}")
@@ -171,17 +182,19 @@ def run_all_tests():
     
     # 按优先级顺序运行测试
     test_order = [
-        'environment',  # 首先检查环境
-        'parser',       # 核心解析功能
-        'api',          # API连接
-        'generator',    # 生成器
-        'compiler',     # 编译器
-        'template',     # 模板系统
-        'integration',  # 集成测试
-        'audio',        # 扩展功能
+        'environment',    # 首先检查环境
+        'parser',         # 核心解析功能
+        'api',            # API连接
+        'generator',      # 生成器
+        'compiler',       # 编译器
+        'script',         # 新架构：演讲稿生成器
+        'orchestrator',   # 新架构：演示协调器
+        'template',       # 模板系统
+        'integration',    # 集成测试
+        'audio',          # 扩展功能
         'video',
         'poster',
-        'performance'   # 性能测试
+        'performance'     # 性能测试
     ]
     
     passed_tests = []
@@ -229,14 +242,13 @@ def run_all_tests():
             print(f"   python run_test.py --test-feature {test_name}")
 
 def test_single_paper(paper_path: str):
-    """测试单个论文"""
+    """测试单个论文 - 支持新旧架构"""
     if not os.path.exists(paper_path):
         print(f"❌ 文件不存在: {paper_path}")
         return
     
     try:
         from src.parsers.pdf_parser import PDFParser
-        from src.generators.enhanced_beamer_generator import EnhancedBeamerGenerator
         
         print(f"🔍 解析PDF: {Path(paper_path).name}")
         parser = PDFParser()
@@ -248,28 +260,82 @@ def test_single_paper(paper_path: str):
         print(f"   - 章节数量: {len(content.sections)}")
         print(f"   - 图表数量: {len(content.figures) + len(content.tables)}")
         
-        print(f"\n🎯 生成演示文稿...")
-        generator = EnhancedBeamerGenerator()
-        result = generator.generate_presentation(
-            pdf_content=content,
-            max_slides=10,
-            optimize_content=bool(os.getenv('DASHSCOPE_API_KEY')),
-            compile_latex=True
-        )
-        
-        print(f"✅ 生成成功!")
-        print(f"   - 幻灯片数量: {len(result.slides)}")
-        print(f"   - LaTeX代码长度: {len(result.latex_code):,} 字符")
-        print(f"   - LLM优化: {'已应用' if result.optimization_applied else '未应用'}")
-        
-        if result.compile_result and result.compile_result.success:
-            print(f"   - PDF编译: ✅ 成功")
-            print(f"   - PDF文件: {result.compile_result.pdf_path}")
-        else:
-            print(f"   - PDF编译: ❌ 失败")
+        # 优先使用新架构（演示协调器）
+        try:
+            from src.orchestrators.presentation_orchestrator import (
+                PresentationOrchestrator, 
+                PresentationGenerationConfig
+            )
+            
+            print(f"\n🚀 使用演示协调器生成完整演示...")
+            
+            # 创建配置
+            config = PresentationGenerationConfig(
+                max_slides=10,
+                optimize_content=bool(os.getenv('DASHSCOPE_API_KEY')),
+                compile_latex=True,
+                generate_script=True,
+                generate_audio=False,  # 快速测试，不生成音频
+                generate_video=False   # 快速测试，不生成视频
+            )
+            
+            # 创建协调器
+            orchestrator = PresentationOrchestrator()
+            
+            # 生成完整演示
+            result = orchestrator.generate_complete_presentation(
+                pdf_content=content,
+                config=config
+            )
+            
+            print(f"✅ 演示协调器生成成功!")
+            print(f"   - 幻灯片数量: {len(result.beamer_result.slides)}")
+            print(f"   - LaTeX代码长度: {len(result.beamer_result.latex_code):,} 字符")
+            print(f"   - LLM优化: {'已应用' if result.beamer_result.optimization_applied else '未应用'}")
+            
+            if result.beamer_result.compile_result and result.beamer_result.compile_result.success:
+                print(f"   - PDF编译: ✅ 成功")
+                print(f"   - PDF文件: {result.beamer_result.compile_result.pdf_path}")
+            else:
+                print(f"   - PDF编译: ❌ 失败")
+            
+            if result.script_result:
+                print(f"   - 演讲稿生成: ✅ 成功")
+                print(f"   - 演讲稿段落: {len(result.script_result.segments)}")
+                print(f"   - 预计时长: {result.script_result.estimated_duration:.1f}秒")
+            
+            if result.warnings:
+                print(f"   - 警告信息: {len(result.warnings)}个")
+            
+        except ImportError:
+            # 回退到旧架构
+            print(f"\n⚠️  演示协调器不可用，使用增强Beamer生成器...")
+            
+            from src.generators.enhanced_beamer_generator import EnhancedBeamerGenerator
+            
+            generator = EnhancedBeamerGenerator()
+            result = generator.generate_presentation(
+                pdf_content=content,
+                max_slides=10,
+                optimize_content=bool(os.getenv('DASHSCOPE_API_KEY')),
+                compile_latex=True
+            )
+            
+            print(f"✅ 增强生成器生成成功!")
+            print(f"   - 幻灯片数量: {len(result.slides)}")
+            print(f"   - LaTeX代码长度: {len(result.latex_code):,} 字符")
+            print(f"   - LLM优化: {'已应用' if result.optimization_applied else '未应用'}")
+            
+            if result.compile_result and result.compile_result.success:
+                print(f"   - PDF编译: ✅ 成功")
+                print(f"   - PDF文件: {result.compile_result.pdf_path}")
+            else:
+                print(f"   - PDF编译: ❌ 失败")
         
     except Exception as e:
         print(f"❌ 测试失败: {str(e)}")
+        import traceback
+        traceback.print_exc()
 
 def run_basic_test():
     """运行基本功能测试"""
@@ -284,8 +350,17 @@ def run_basic_test():
         from src.generators.enhanced_beamer_generator import EnhancedBeamerGenerator
         from src.compilers.latex_compiler import LaTeXCompiler
         print("   ✅ 核心模块导入成功")
+        
+        # 检查新架构模块
+        try:
+            from src.generators.script_generator import ScriptGenerator
+            from src.orchestrators.presentation_orchestrator import PresentationOrchestrator
+            print("   ✅ 新架构模块导入成功")
+        except ImportError as e:
+            print(f"   ⚠️  新架构模块导入失败: {e}")
+        
     except ImportError as e:
-        print(f"   ❌ 模块导入失败: {e}")
+        print(f"   ❌ 核心模块导入失败: {e}")
         return
     
     # 检查LaTeX环境
@@ -334,7 +409,9 @@ def run_basic_test():
     print("🎉 基本测试完成！")
     print("\n💡 下一步:")
     print("   - 查看功能测试: python run_test.py --list-tests")
-    print("   - 运行功能测试: python run_test.py --test-feature parser")
+    print("   - 测试新架构: python run_test.py --test-feature orchestrator")
+    print("   - 测试演讲稿生成: python run_test.py --test-feature script")
+    print("   - 测试音频功能: python run_test.py --test-feature audio")
     print("   - 运行所有测试: python run_test.py --test-all")
     print("   - 运行完整测试: python run_test.py --full-test")
     print("   - 启动Web界面: python run_test.py --web")

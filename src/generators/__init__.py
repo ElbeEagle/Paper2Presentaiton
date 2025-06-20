@@ -1,12 +1,18 @@
 """
-内容生成模块
-生成幻灯片、讲稿等展示材料
+Paper2Meeting 生成器模块
+包含各种类型的生成器：Beamer幻灯片、增强版生成器、演讲稿生成器等
 """
 
-from .beamer_generator import BeamerGenerator
+from .beamer_generator import BeamerGenerator, SlideContent
+from .enhanced_beamer_generator import EnhancedBeamerGenerator, EnhancedGenerationResult
+from .script_generator import ScriptGenerator, ScriptSegment, ScriptGenerationResult
 
-# TODO: 待实现
-# from .script_generator import ScriptGenerator
-# from .poster_generator import PosterGenerator
-
-__all__ = ["BeamerGenerator"] 
+__all__ = [
+    'BeamerGenerator',
+    'SlideContent', 
+    'EnhancedBeamerGenerator',
+    'EnhancedGenerationResult',
+    'ScriptGenerator',
+    'ScriptSegment',
+    'ScriptGenerationResult'
+] 

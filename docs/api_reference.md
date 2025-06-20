@@ -1,7 +1,9 @@
 # Paper2Meeting API 参考文档
 
-> 版本：v0.3.2 Phase 1  
-> 最后更新：2025-06-18
+> **重要更新**: v0.3.2 完成了完整的多媒体演示系统，包含TTS音频、视频合成和Streamlit前端集成
+
+> 版本：v0.3.2 Phase 3 Complete  
+> 最后更新：2025-06-19
 
 ## 📚 概述
 
@@ -143,7 +145,194 @@ script = client.generate_slide_content(
 
 ---
 
+## 🎭 演示协调器 (PresentationOrchestrator)
+
+### 概述
+**PresentationOrchestrator** 是 v0.3.2 新增的演示生成总协调器，负责编排完整的多媒体演示生成工作流程：
+- 📊 Beamer幻灯片生成
+- 📝 演讲稿生成  
+- 🔊 TTS音频生成
+- 🎬 视频合成
+
+### 导入
+```python
+from src.orchestrators.presentation_orchestrator import (
+    PresentationOrchestrator, 
+    PresentationGenerationConfig,
+    CompletePresentationResult
+)
+```
+
+### 初始化
+```python
+# 使用默认配置
+orchestrator = PresentationOrchestrator()
+
+# 指定API密钥和TeXLive路径
+orchestrator = PresentationOrchestrator(
+    qwen_api_key="your_api_key",
+    texlive_path="/usr/local/texlive/2025/bin/universal-darwin"
+)
+```
+
+### 主要方法
+
+#### `generate_complete_presentation(pdf_content: PDFContent, config: PresentationGenerationConfig) -> CompletePresentationResult`
+生成完整的多媒体演示。
+
+**参数：**
+- `pdf_content` (PDFContent): 解析后的PDF内容
+- `config` (PresentationGenerationConfig): 生成配置
+
+**示例：**
+```python
+from src.parsers.pdf_parser import PDFParser
+
+# 解析PDF
+parser = PDFParser()
+pdf_content = parser.parse("paper.pdf")
+
+# 创建配置
+config = PresentationGenerationConfig(
+    max_slides=12,
+    output_dir="./output",
+    optimize_content=True,
+    compile_latex=True,
+    generate_script=True,   # 生成演讲稿
+    generate_audio=True,    # 生成TTS音频
+    generate_video=False,   # 生成演示视频
+    tts_engine="edge",
+    audio_quality="high"
+)
+
+# 生成完整演示
+orchestrator = PresentationOrchestrator()
+result = orchestrator.generate_complete_presentation(pdf_content, config)
+
+# 检查结果
+if result.success:
+    print("演示生成成功!")
+    if result.beamer_result:
+        print(f"幻灯片: {len(result.beamer_result.slides)}张")
+    if result.script_result:
+        print(f"演讲稿: {len(result.script_result.segments)}个片段")
+    if result.audio_result:
+        print(f"音频: {result.audio_result.total_duration:.1f}秒")
+    if result.video_result:
+        print(f"视频: {result.video_result.video_path}")
+else:
+    print(f"生成失败: {result.error_message}")
+```
+
+### PresentationGenerationConfig 配置
+
+```python
+@dataclass
+class PresentationGenerationConfig:
+    # 基础配置
+    max_slides: int = 12
+    output_dir: str = "./output"
+    
+    # Beamer生成配置
+    optimize_content: bool = True
+    compile_latex: bool = True
+    
+    # 演讲稿配置
+    generate_script: bool = False
+    optimize_script_for_tts: bool = True
+    
+    # 音频配置
+    generate_audio: bool = False
+    tts_engine: str = "edge"
+    audio_quality: str = "high"
+    
+    # 视频配置
+    generate_video: bool = False
+    video_quality: str = "high"
+    video_resolution: tuple = (1920, 1080)
+    include_transitions: bool = True
+    
+    # 高级选项
+    cleanup_temp_files: bool = True
+    enable_parallel_processing: bool = False
+```
+
+### CompletePresentationResult 结果
+
+```python
+@dataclass  
+class CompletePresentationResult:
+    # 基础结果
+    beamer_result: EnhancedGenerationResult
+    
+    # 演讲稿结果
+    script_result: Optional[ScriptGenerationResult] = None
+    
+    # 多媒体结果
+    audio_result: Optional[AudioGenerationResult] = None
+    video_result: Optional[VideoGenerationResult] = None
+    
+    # 元数据
+    total_generation_time: float = 0.0
+    success: bool = True
+    warnings: List[str] = field(default_factory=list)
+    error_message: Optional[str] = None
+    
+    # 输出文件路径
+    output_files: Dict[str, str] = field(default_factory=dict)
+```
+
+---
+
+## 📝 演讲稿生成器 (ScriptGenerator)
+
+### 导入
+```python
+from src.generators.script_generator import ScriptGenerator, ScriptSegment, ScriptGenerationResult
+```
+
+### 初始化
+```python
+# 使用默认配置
+script_gen = ScriptGenerator()
+
+# 指定API密钥
+script_gen = ScriptGenerator(qwen_api_key="your_api_key")
+```
+
+### 主要方法
+
+#### `generate_presentation_script(slides: List[SlideContent]) -> ScriptGenerationResult`
+生成完整的演示演讲稿。
+
+**参数：**
+- `slides` (List[SlideContent]): 幻灯片列表
+
+**示例：**
+```python
+script_gen = ScriptGenerator()
+result = script_gen.generate_presentation_script(slides)
+
+if result.success:
+    print(f"演讲稿生成成功: {len(result.segments)}个片段")
+    print(f"总时长: {result.total_estimated_duration:.1f}秒")
+    
+    for segment in result.segments:
+        print(f"幻灯片 {segment.slide_index + 1}: {segment.slide_title}")
+        print(f"演讲稿: {segment.script[:100]}...")
+        print(f"估算时长: {segment.estimated_duration:.1f}秒")
+else:
+    print(f"生成失败: {result.error_message}")
+```
+
+---
+
 ## 📊 增强型Beamer生成器 (EnhancedBeamerGenerator)
+
+### 概述
+**EnhancedBeamerGenerator** 专注于高质量的学术演示幻灯片生成，集成LLM智能优化和LaTeX自动编译功能。
+
+> **注意**: 从 v0.3.2 开始，多媒体功能已移至 `PresentationOrchestrator`。本生成器专注于Beamer幻灯片的核心功能。
 
 ### 导入
 ```python
@@ -165,7 +354,7 @@ generator = EnhancedBeamerGenerator(
 ### 主要方法
 
 #### `generate_presentation(pdf_content: PDFContent, **kwargs) -> EnhancedGenerationResult`
-生成完整的演示文稿。
+生成完整的Beamer演示文稿。
 
 **参数：**
 - `pdf_content` (PDFContent): 解析后的PDF内容
@@ -173,47 +362,35 @@ generator = EnhancedBeamerGenerator(
 - `output_dir` (str, 可选): 输出目录
 - `optimize_content` (bool): 是否使用LLM优化内容 (默认True)
 - `compile_latex` (bool): 是否自动编译LaTeX (默认True)
-- `generate_audio` (bool): 🆕 是否生成TTS音频 (默认False)
 
 **示例：**
 ```python
-# 完整的演示文稿生成流程
+# Beamer幻灯片生成流程
 parser = PDFParser()
 generator = EnhancedBeamerGenerator()
 
 # 解析PDF
 pdf_content = parser.parse("paper.pdf")
 
-# 生成演示文稿
+# 生成Beamer演示文稿
 result = generator.generate_presentation(
     pdf_content=pdf_content,
     max_slides=15,
     output_dir="./output",
     optimize_content=True,
-    compile_latex=True,
-    generate_audio=True  # 🆕 启用音频生成
+    compile_latex=True
 )
 
 # 检查结果
 if result.compile_result and result.compile_result.success:
     print(f"PDF生成成功: {result.compile_result.pdf_path}")
-    
-    # 🆕 检查音频结果
-    if hasattr(result, 'audio_result') and result.audio_result:
-        print(f"音频生成成功: {result.audio_result.audio_file}")
-        print(f"音频时长: {result.audio_result.total_duration:.1f}秒")
+    print(f"幻灯片数量: {len(result.slides)}")
+    print(f"LLM优化: {'已应用' if result.optimization_applied else '未应用'}")
 else:
     print("生成失败，查看警告信息:", result.warnings)
 ```
 
-#### `generate_presentation_script(slides: List[SlideContent]) -> List[Dict[str, Any]]`
-为幻灯片生成演讲稿。
 
-**参数：**
-- `slides` (List[SlideContent]): 幻灯片列表
-
-**返回：**
-- `List[Dict[str, Any]]`: 包含演讲稿的字典列表
 
 #### `validate_environment() -> Dict[str, Any]`
 验证生成环境。
@@ -232,7 +409,6 @@ class EnhancedGenerationResult:
     optimization_applied: bool          # 是否应用了优化
     generation_time: float              # 生成时间
     warnings: List[str]                 # 警告信息
-    audio_result: Optional[AudioGenerationResult] = None  # 🆕 音频生成结果
 ```
 
 ---
@@ -1127,4 +1303,793 @@ result = generator.generate_presentation(pdf_content)
 
 ---
 
-*本API文档会随着项目更新而同步更新。如有疑问请查看源代码注释或联系开发团队。* 
+## 🎬 视频生成器 (VideoGenerator)
+
+### 导入
+```python
+from src.multimedia.video_generator import VideoGenerator, VideoGenerationConfig, VideoGenerationResult
+from src.multimedia.image_processor import ImageProcessor
+from src.multimedia.ffmpeg_wrapper import FFmpegWrapper
+from src.multimedia.video_timeline import VideoTimelineManager, VideoTimeline, TimelineSegment
+```
+
+### 初始化
+```python
+# 使用默认配置
+video_gen = VideoGenerator()
+
+# 使用自定义配置
+config = VideoGenerationConfig(
+    resolution=(1920, 1080),
+    fps=30,
+    quality='high',
+    enable_transitions=True
+)
+video_gen = VideoGenerator(config)
+```
+
+### 主要方法
+
+#### `generate_presentation_video(pdf_slides: str, audio_file: str, timing_info: List[Dict], output_path: str) -> VideoGenerationResult`
+生成完整的演示视频。
+
+**参数：**
+- `pdf_slides` (str): PDF幻灯片文件路径
+- `audio_file` (str): TTS音频文件路径
+- `timing_info` (List[Dict]): 音频时间轴信息
+- `output_path` (str): 输出视频文件路径
+
+**返回：**
+- `VideoGenerationResult`: 视频生成结果
+
+**示例：**
+```python
+from src.multimedia.video_generator import VideoGenerator
+
+# 创建视频生成器
+video_gen = VideoGenerator()
+
+# 准备时间轴信息（来自TTS生成结果）
+timing_info = [
+    {
+        'slide_index': 0,
+        'start_time': 0.0,
+        'duration': 8.5,
+        'audio_file': 'slide_0.mp3'
+    },
+    {
+        'slide_index': 1,
+        'start_time': 8.5,
+        'duration': 12.3,
+        'audio_file': 'slide_1.mp3'
+    }
+]
+
+# 生成视频
+result = video_gen.generate_presentation_video(
+    pdf_slides="slides.pdf",
+    audio_file="presentation_audio.mp3",
+    timing_info=timing_info,
+    output_path="presentation_video.mp4"
+)
+
+# 检查结果
+if result.success:
+    print(f"✅ 视频生成成功: {result.video_path}")
+    print(f"📊 视频时长: {result.duration:.1f}秒")
+    print(f"🎬 分辨率: {result.resolution}")
+    print(f"📁 文件大小: {result.file_size / 1024 / 1024:.1f}MB")
+else:
+    print(f"❌ 视频生成失败: {result.error_message}")
+```
+
+#### `validate_environment() -> Dict[str, Any]`
+验证视频生成环境。
+
+**返回：**
+- `Dict[str, Any]`: 环境验证结果
+
+#### `estimate_processing_time(config: VideoGenerationConfig) -> float`
+估算视频生成时间。
+
+**参数：**
+- `config` (VideoGenerationConfig): 生成配置
+
+**返回：**
+- `float`: 预估处理时间（秒）
+
+### VideoGenerationConfig 配置结构
+```python
+@dataclass
+class VideoGenerationConfig:
+    # 视频参数
+    resolution: Tuple[int, int] = (1920, 1080)  # 分辨率
+    fps: int = 30                               # 帧率
+    bitrate: str = "5M"                         # 比特率
+    
+    # 质量设置
+    quality: str = "medium"                     # high/medium/low
+    compression_ratio: float = 0.3              # 压缩比
+    
+    # 转场效果
+    enable_transitions: bool = True             # 启用转场
+    transition_type: str = "fade"               # 转场类型
+    transition_duration: float = 0.3            # 转场时长
+    
+    # 输出格式
+    output_format: str = "mp4"                  # 输出格式
+    codec: str = "libx264"                      # 视频编码器
+    audio_codec: str = "aac"                    # 音频编码器
+    
+    # 处理选项
+    temp_dir: Optional[str] = None              # 临时目录
+    cleanup_temp: bool = True                   # 清理临时文件
+```
+
+### VideoGenerationResult 数据结构
+```python
+@dataclass
+class VideoGenerationResult:
+    success: bool                          # 生成是否成功
+    video_path: Optional[str]              # 生成的视频文件路径
+    duration: float                        # 视频时长（秒）
+    resolution: Tuple[int, int]            # 视频分辨率
+    file_size: int                         # 文件大小（字节）
+    
+    # 质量指标
+    sync_accuracy: float                   # 同步精度（毫秒）
+    compression_ratio: float               # 压缩比
+    processing_time: float                 # 处理时间（秒）
+    
+    # 详细信息
+    frames_count: int                      # 总帧数
+    audio_tracks: int                      # 音轨数量
+    video_codec: str                       # 视频编码器
+    audio_codec: str                       # 音频编码器
+    
+    # 错误信息
+    error_message: str = ""                # 错误消息
+    warnings: List[str] = field(default_factory=list)  # 警告信息
+```
+
+---
+
+## 🖼️ 图像处理器 (ImageProcessor)
+
+### 导入
+```python
+from src.multimedia.image_processor import ImageProcessor, ImageProcessingConfig
+```
+
+### 初始化
+```python
+# 使用默认配置
+processor = ImageProcessor()
+
+# 自定义配置
+config = ImageProcessingConfig(
+    target_resolution=(1920, 1080),
+    quality_dpi=300,
+    enhance_quality=True
+)
+processor = ImageProcessor(config)
+```
+
+### 主要方法
+
+#### `pdf_to_images(pdf_path: str, output_dir: str) -> List[str]`
+将PDF转换为图像序列。
+
+**参数：**
+- `pdf_path` (str): PDF文件路径
+- `output_dir` (str): 输出目录
+
+**返回：**
+- `List[str]`: 生成的图像文件路径列表
+
+**示例：**
+```python
+from src.multimedia.image_processor import ImageProcessor
+
+# 创建图像处理器
+processor = ImageProcessor()
+
+# PDF转图像
+image_files = processor.pdf_to_images(
+    pdf_path="slides.pdf",
+    output_dir="./temp/images"
+)
+
+print(f"生成了 {len(image_files)} 张图像:")
+for i, img_path in enumerate(image_files):
+    print(f"  幻灯片 {i+1}: {img_path}")
+```
+
+#### `preprocess_images(image_paths: List[str]) -> List[str]`
+批量预处理图像。
+
+**参数：**
+- `image_paths` (List[str]): 图像文件路径列表
+
+**返回：**
+- `List[str]`: 处理后的图像路径列表
+
+#### `enhance_slide_image(image_path: str, operations: List[str]) -> str`
+增强单张幻灯片图像。
+
+**参数：**
+- `image_path` (str): 图像文件路径
+- `operations` (List[str]): 处理操作列表
+
+**返回：**
+- `str`: 增强后的图像路径
+
+**可用操作：**
+- `resize_to_aspect_ratio`: 调整到目标宽高比
+- `add_padding_if_needed`: 必要时添加填充
+- `enhance_contrast`: 增强对比度
+- `sharpen_text`: 文本锐化
+- `normalize_brightness`: 亮度标准化
+
+#### `get_optimal_dpi(pdf_path: str, page_index: int) -> int`
+计算PDF页面的最优DPI。
+
+**参数：**
+- `pdf_path` (str): PDF文件路径
+- `page_index` (int): 页面索引
+
+**返回：**
+- `int`: 最优DPI值
+
+### ImageProcessingConfig 配置结构
+```python
+@dataclass
+class ImageProcessingConfig:
+    # 输出设置
+    target_resolution: Tuple[int, int] = (1920, 1080)  # 目标分辨率
+    quality_dpi: int = 200                              # 质量DPI
+    output_format: str = "png"                          # 输出格式
+    
+    # 质量增强
+    enhance_quality: bool = True                        # 启用质量增强
+    contrast_factor: float = 1.2                       # 对比度因子
+    sharpness_factor: float = 1.1                      # 锐化因子
+    
+    # 处理选项
+    maintain_aspect_ratio: bool = True                  # 保持宽高比
+    background_color: str = "white"                     # 背景颜色
+    padding_color: str = "white"                        # 填充颜色
+```
+
+---
+
+## ⚙️ FFmpeg封装器 (FFmpegWrapper)
+
+### 导入
+```python
+from src.multimedia.ffmpeg_wrapper import FFmpegWrapper, FFmpegConfig
+```
+
+### 初始化
+```python
+# 自动检测FFmpeg
+wrapper = FFmpegWrapper()
+
+# 指定FFmpeg路径
+wrapper = FFmpegWrapper(ffmpeg_path="/usr/local/bin/ffmpeg")
+```
+
+### 主要方法
+
+#### `verify_installation() -> Dict[str, Any]`
+验证FFmpeg安装和功能。
+
+**返回：**
+- `Dict[str, Any]`: 验证结果
+
+**示例：**
+```python
+from src.multimedia.ffmpeg_wrapper import FFmpegWrapper
+
+# 验证FFmpeg
+wrapper = FFmpegWrapper()
+status = wrapper.verify_installation()
+
+print(f"FFmpeg可用: {status['available']}")
+print(f"版本: {status['version']}")
+print(f"支持编码器: {status['encoders']}")
+```
+
+#### `create_slideshow_video(timeline: VideoTimeline, audio_file: str, output_path: str, **kwargs) -> str`
+创建幻灯片视频。
+
+**参数：**
+- `timeline` (VideoTimeline): 视频时间轴
+- `audio_file` (str): 音频文件路径
+- `output_path` (str): 输出视频路径
+- `**kwargs`: 其他FFmpeg参数
+
+**返回：**
+- `str`: 生成的视频文件路径
+
+#### `validate_sync_accuracy(video_path: str, expected_duration: float) -> Dict[str, Any]`
+验证音画同步精度。
+
+**参数：**
+- `video_path` (str): 视频文件路径
+- `expected_duration` (float): 预期时长
+
+**返回：**
+- `Dict[str, Any]`: 同步精度报告
+
+#### `build_ffmpeg_command(timeline: VideoTimeline, audio_file: str, output_path: str, config: FFmpegConfig) -> List[str]`
+构建FFmpeg命令。
+
+**参数：**
+- `timeline` (VideoTimeline): 视频时间轴
+- `audio_file` (str): 音频文件
+- `output_path` (str): 输出路径
+- `config` (FFmpegConfig): FFmpeg配置
+
+**返回：**
+- `List[str]`: FFmpeg命令参数列表
+
+### FFmpegConfig 配置结构
+```python
+@dataclass
+class FFmpegConfig:
+    # 编码设置
+    video_codec: str = "libx264"           # 视频编码器
+    audio_codec: str = "aac"               # 音频编码器
+    bitrate: str = "5M"                    # 比特率
+    
+    # 质量设置
+    crf: int = 18                          # 恒定质量因子
+    preset: str = "medium"                 # 编码预设
+    
+    # 输出设置
+    fps: int = 30                          # 帧率
+    resolution: Tuple[int, int] = (1920, 1080)  # 分辨率
+    
+    # 音频设置
+    audio_bitrate: str = "128k"            # 音频比特率
+    audio_sample_rate: int = 44100         # 音频采样率
+    
+    # 高级选项
+    threads: int = 0                       # 编码线程数（0=自动）
+    gpu_acceleration: bool = False         # GPU加速
+```
+
+---
+
+## ⏱️ 视频时间轴管理器 (VideoTimelineManager)
+
+### 导入
+```python
+from src.multimedia.video_timeline import VideoTimelineManager, VideoTimeline, TimelineSegment
+```
+
+### 初始化
+```python
+# 创建时间轴管理器
+manager = VideoTimelineManager()
+```
+
+### 主要方法
+
+#### `create_timeline_from_audio(audio_segments: List[Dict], image_paths: List[str]) -> VideoTimeline`
+基于音频创建时间轴。
+
+**参数：**
+- `audio_segments` (List[Dict]): 音频片段信息
+- `image_paths` (List[str]): 图像文件路径列表
+
+**返回：**
+- `VideoTimeline`: 创建的视频时间轴
+
+**示例：**
+```python
+from src.multimedia.video_timeline import VideoTimelineManager
+
+# 创建管理器
+manager = VideoTimelineManager()
+
+# 音频片段信息（来自TTS结果）
+audio_segments = [
+    {
+        'slide_index': 0,
+        'start_time': 0.0,
+        'duration': 8.5
+    },
+    {
+        'slide_index': 1,
+        'start_time': 8.5,
+        'duration': 12.3
+    }
+]
+
+# 图像文件
+image_paths = ["slide_0.png", "slide_1.png"]
+
+# 创建时间轴
+timeline = manager.create_timeline_from_audio(audio_segments, image_paths)
+
+print(f"时间轴包含 {len(timeline.segments)} 个片段")
+print(f"总时长: {timeline.get_total_duration():.1f}秒")
+```
+
+#### `create_timeline_fixed_duration(image_paths: List[str], slide_duration: float) -> VideoTimeline`
+创建固定时长的时间轴。
+
+**参数：**
+- `image_paths` (List[str]): 图像文件路径列表
+- `slide_duration` (float): 每张幻灯片显示时长
+
+**返回：**
+- `VideoTimeline`: 创建的视频时间轴
+
+### VideoTimeline 时间轴类
+
+#### 主要方法
+
+#### `add_segment(segment: TimelineSegment) -> None`
+添加时间轴片段。
+
+#### `validate_timeline() -> bool`
+验证时间轴完整性。
+
+#### `adjust_timing(total_duration: float) -> None`
+调整时间轴到指定总时长。
+
+#### `export_for_ffmpeg() -> List[Dict[str, Any]]`
+导出FFmpeg格式的时间轴。
+
+### TimelineSegment 时间片段
+
+```python
+@dataclass
+class TimelineSegment:
+    start_time: float                      # 开始时间（秒）
+    duration: float                        # 持续时间（秒）
+    image_path: str                        # 图像文件路径
+    transition_type: str = "cut"           # 转场类型
+    transition_duration: float = 0.0       # 转场时长（秒）
+    
+    # 可选属性
+    slide_index: int = 0                   # 幻灯片索引
+    slide_title: str = ""                  # 幻灯片标题
+    
+    def get_end_time(self) -> float:
+        """获取结束时间"""
+        return self.start_time + self.duration
+```
+
+**支持的转场类型：**
+- `cut`: 直接切换
+- `fade`: 淡入淡出
+- `dissolve`: 溶解效果
+- `slide`: 滑动切换
+- `wipe`: 擦除效果
+
+---
+
+## 🔄 集成视频生成示例
+
+### 完整视频生成流程
+```python
+from src.parsers.pdf_parser import PDFParser
+from src.generators.enhanced_beamer_generator import EnhancedBeamerGenerator
+
+# 1. 解析PDF和生成演示文稿（包含音频）
+parser = PDFParser()
+pdf_content = parser.parse("research_paper.pdf")
+
+generator = EnhancedBeamerGenerator()
+result = generator.generate_presentation(
+    pdf_content=pdf_content,
+    max_slides=15,
+    optimize_content=True,
+    compile_latex=True,
+    generate_audio=True,   # 生成音频
+    generate_video=True,   # 🆕 生成视频
+    output_dir="./output"
+)
+
+# 2. 检查结果
+if result.compile_result and result.compile_result.success:
+    print(f"✅ PDF幻灯片: {result.compile_result.pdf_path}")
+    
+    if hasattr(result, 'audio_result') and result.audio_result:
+        print(f"🔊 音频文件: {result.audio_result.audio_file}")
+        
+    if hasattr(result, 'video_result') and result.video_result:
+        video_result = result.video_result
+        print(f"🎬 视频文件: {video_result.video_path}")
+        print(f"📊 视频时长: {video_result.duration:.1f}秒")
+        print(f"🎥 分辨率: {video_result.resolution}")
+        print(f"📁 文件大小: {video_result.file_size / 1024 / 1024:.1f}MB")
+```
+
+### 独立视频生成
+```python
+from src.multimedia.video_generator import VideoGenerator
+from src.multimedia.video_timeline import VideoTimelineManager
+
+# 1. 准备组件
+video_gen = VideoGenerator()
+timeline_manager = VideoTimelineManager()
+
+# 2. 创建时间轴（基于已有音频）
+audio_segments = [
+    {'slide_index': 0, 'start_time': 0.0, 'duration': 8.5},
+    {'slide_index': 1, 'start_time': 8.5, 'duration': 12.3},
+    {'slide_index': 2, 'start_time': 20.8, 'duration': 15.2}
+]
+
+image_paths = ["slide_0.png", "slide_1.png", "slide_2.png"]
+timeline = timeline_manager.create_timeline_from_audio(audio_segments, image_paths)
+
+# 3. 生成视频
+result = video_gen.generate_presentation_video(
+    pdf_slides="slides.pdf",
+    audio_file="presentation_audio.mp3",
+    timing_info=audio_segments,
+    output_path="presentation_video.mp4"
+)
+
+# 4. 处理结果
+if result.success:
+    print(f"✅ 视频生成成功!")
+    print(f"📊 性能统计:")
+    print(f"   - 视频时长: {result.duration:.1f}秒")
+    print(f"   - 处理时间: {result.processing_time:.1f}秒")
+    print(f"   - 同步精度: {result.sync_accuracy:.1f}ms")
+    print(f"   - 压缩比: {result.compression_ratio:.1%}")
+```
+
+### 高级自定义配置
+```python
+from src.multimedia.video_generator import VideoGenerator, VideoGenerationConfig
+
+# 自定义高质量配置
+high_quality_config = VideoGenerationConfig(
+    resolution=(1920, 1080),
+    fps=30,
+    bitrate="8M",
+    quality="high",
+    compression_ratio=0.1,          # 低压缩，高质量
+    enable_transitions=True,
+    transition_type="fade",
+    transition_duration=0.5,
+    output_format="mp4",
+    codec="libx264",
+    cleanup_temp=True
+)
+
+# 使用自定义配置
+video_gen = VideoGenerator(high_quality_config)
+result = video_gen.generate_presentation_video(
+    pdf_slides="slides.pdf",
+    audio_file="audio.mp3",
+    timing_info=timing_info,
+    output_path="high_quality_video.mp4"
+)
+```
+
+---
+
+## 🌐 Streamlit前端API集成
+
+### 完整多媒体生成流程 (v0.3.2 Phase 3)
+```python
+# Streamlit前端完整集成示例
+import streamlit as st
+from src.orchestrators.presentation_orchestrator import (
+    PresentationOrchestrator, PresentationGenerationConfig
+)
+
+# 用户界面配置
+def setup_ui_config():
+    st.sidebar.subheader("🎬 视频生成设置")
+    generate_video = st.sidebar.checkbox(
+        "生成演示视频", 
+        value=False,
+        help="自动生成完整的演示视频（包含幻灯片和音频）"
+    )
+    
+    if generate_video:
+        st.sidebar.info("📋 视频设置（默认720p@30fps）")
+        slide_duration = st.sidebar.slider(
+            "每张幻灯片时长（秒）",
+            min_value=15.0,
+            max_value=60.0,
+            value=30.0,
+            step=5.0,
+            help="没有音频时的默认显示时长"
+        )
+        
+        include_transitions = st.sidebar.checkbox(
+            "包含过渡效果", 
+            value=True,
+            help="在幻灯片间添加平滑过渡效果"
+        )
+    
+    return generate_video, slide_duration, include_transitions
+
+# 系统状态检查
+def check_video_environment():
+    """检查视频生成环境"""
+    try:
+        from src.multimedia.video_generator import VideoGenerator
+        video_gen = VideoGenerator()
+        validation = video_gen.validate_environment()
+        
+        if validation.get('ffmpeg_available', False):
+            st.success("✅ 视频生成器可用")
+            return True
+        else:
+            st.warning("⚠️ FFmpeg未找到，视频生成不可用")
+            return False
+    except Exception as e:
+        st.warning(f"⚠️ 视频生成器检查失败: {str(e)}")
+        return False
+
+# 完整处理流程
+def process_with_video(pdf_content, config):
+    """完整多媒体处理流程"""
+    orchestrator = PresentationOrchestrator()
+    
+    # 显示8阶段处理流程
+    st.markdown("### 🔄 处理流程")
+    st.markdown("""
+    1. 📄 PDF解析与结构识别
+    2. 🤖 LLM内容分析优化
+    3. 📊 Beamer幻灯片生成
+    4. 🔧 LaTeX自动编译
+    5. 🎤 演讲稿生成
+    6. 🔊 TTS音频生成 (可选)
+    7. 🎬 演示视频生成 (可选)
+    8. 📥 结果文件下载
+    """)
+    
+    # 执行生成
+    with st.spinner("正在生成完整演示..."):
+        result = orchestrator.generate_complete_presentation(pdf_content, config)
+    
+    return result
+
+# 视频结果展示
+def display_video_result(video_result):
+    """显示视频生成结果"""
+    if video_result and video_result.success:
+        with st.expander("🎬 演示视频生成结果"):
+            st.success("✅ 视频生成成功")
+            
+            # 统计信息
+            col1, col2 = st.columns(2)
+            with col1:
+                st.info(f"🎬 总时长: {video_result.duration:.1f}秒")
+                st.info(f"📏 分辨率: {video_result.resolution}")
+                st.info(f"📄 幻灯片数: {video_result.total_slides}张")
+            
+            with col2:
+                st.info(f"📁 文件大小: {video_result.file_size/1024/1024:.1f}MB")
+                st.info(f"⏱️ 生成用时: {video_result.generation_time:.1f}秒")
+                st.info(f"🎯 同步精度: {video_result.sync_accuracy_ms:.1f}ms")
+            
+            # 视频预览
+            st.subheader("🎬 视频预览")
+            try:
+                with open(video_result.video_path, 'rb') as video_file:
+                    video_bytes = video_file.read()
+                    st.video(video_bytes)
+            except Exception as e:
+                st.error(f"视频预览失败: {str(e)}")
+
+# 动态下载布局
+def setup_download_buttons(result):
+    """设置动态下载按钮布局"""
+    has_video = result.get('video_result') and result['video_result'].success
+    
+    if has_video:
+        col1, col2, col3, col4, col5 = st.columns(5)
+    else:
+        col1, col2, col3, col4 = st.columns(4)
+    
+    # 基础下载按钮
+    with col1:
+        if result.get('latex_code'):
+            st.download_button(
+                label="📄 下载LaTeX代码",
+                data=result['latex_code'],
+                file_name="slides.tex",
+                mime="text/plain"
+            )
+    
+    # ... 其他下载按钮
+    
+    # 视频下载（第5列）
+    if has_video:
+        with col5:
+            try:
+                with open(result['video_result'].video_path, 'rb') as video_file:
+                    st.download_button(
+                        label="🎬 下载视频文件",
+                        data=video_file.read(),
+                        file_name="presentation_video.mp4",
+                        mime="video/mp4"
+                    )
+            except Exception as e:
+                st.error(f"视频下载失败: {str(e)}")
+
+# 完整使用示例
+def main():
+    """主函数示例"""
+    st.title("🎬 Paper2Meeting v0.3.2 - 完整多媒体演示生成")
+    
+    # 1. 设置界面配置
+    generate_video, slide_duration, include_transitions = setup_ui_config()
+    
+    # 2. 检查系统环境
+    if generate_video:
+        video_env_ok = check_video_environment()
+    
+    # 3. PDF上传
+    uploaded_file = st.file_uploader("上传PDF论文", type="pdf")
+    
+    if uploaded_file and st.button("开始完整处理"):
+        # 4. 解析PDF
+        from src.parsers.pdf_parser import PDFParser
+        parser = PDFParser()
+        pdf_content = parser.parse(uploaded_file)
+        
+        # 5. 创建配置
+        config = PresentationGenerationConfig(
+            max_slides=12,
+            optimize_content=True,
+            compile_latex=True,
+            generate_script=True,
+            generate_audio=True,
+            generate_video=generate_video,
+            slide_duration=slide_duration,
+            include_transitions=include_transitions
+        )
+        
+        # 6. 执行处理
+        result = process_with_video(pdf_content, config)
+        
+        # 7. 显示结果
+        if result.video_result:
+            display_video_result(result.video_result)
+        
+        # 8. 设置下载
+        setup_download_buttons(result)
+
+if __name__ == "__main__":
+    main()
+```
+
+### 视频生成配置选项 (v0.3.2)
+```python
+# 前端视频配置
+VIDEO_CONFIG = {
+    # 基础设置
+    'default_resolution': (1280, 720),    # 720p默认
+    'default_fps': 30,                    # 30fps默认
+    'slide_duration_range': (15, 60),     # 15-60秒范围
+    'default_slide_duration': 30,         # 30秒默认
+    
+    # 用户界面选项
+    'enable_transitions': True,           # 默认启用转场
+    'show_advanced_options': False,       # 隐藏高级选项
+    
+    # 预留扩展选项（注释状态）
+    'quality_options': ['720p', '1080p', '4K'],
+    'fps_options': [24, 30, 60],
+    'transition_types': ['fade', 'slide', 'dissolve']
+}
+```
+
+---
+
+*本API文档会随着项目更新而同步更新。Paper2Meeting v0.3.2已实现完整的多媒体演示生成系统，包含PDF解析、LaTeX幻灯片、TTS音频、视频合成和Streamlit前端集成。如有疑问请查看源代码注释或联系开发团队。* 

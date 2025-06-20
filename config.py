@@ -94,6 +94,24 @@ class Config:
     AUDIO_ADD_PAUSES = True
     AUDIO_TRANSITION_PAUSE = 1.0
     
+    # 视频配置 (v0.3.2 Phase 2 新增)
+    VIDEO_RESOLUTION = (1280, 720)  # 720p分辨率
+    VIDEO_FPS = int(os.getenv('VIDEO_FPS', '30'))  # 帧率
+    VIDEO_BITRATE = os.getenv('VIDEO_BITRATE', '5M')  # 视频比特率
+    VIDEO_CODEC = os.getenv('VIDEO_CODEC', 'libx264')  # 视频编码器
+    VIDEO_FORMAT = 'mp4'  # 输出格式
+    VIDEO_QUALITY = os.getenv('VIDEO_QUALITY', 'high')  # 质量级别: high, medium, low
+    
+    # 视频效果配置
+    ENABLE_TRANSITIONS = os.getenv('ENABLE_TRANSITIONS', 'True').lower() == 'true'
+    TRANSITION_DURATION = float(os.getenv('TRANSITION_DURATION', '0.3'))  # 转场时长(秒)
+    VIDEO_BACKGROUND_COLOR = os.getenv('VIDEO_BACKGROUND_COLOR', 'white')
+    VIDEO_PADDING = int(os.getenv('VIDEO_PADDING', '50'))  # 图像边距(像素)
+    
+    # FFmpeg配置
+    FFMPEG_PATH = os.getenv('FFMPEG_PATH', 'ffmpeg')  # FFmpeg可执行文件路径
+    FFMPEG_TIMEOUT = int(os.getenv('FFMPEG_TIMEOUT', '300'))  # FFmpeg超时时间(秒)
+    
     # 生成配置
     MAX_SLIDES = int(os.getenv('MAX_SLIDES', '20'))
     SLIDE_DURATION = int(os.getenv('SLIDE_DURATION', '90'))  # 每张幻灯片时长(秒)

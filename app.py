@@ -33,9 +33,10 @@ def main():
     - 🔧 自动LaTeX编译生成PDF
     - 🎤 演讲稿自动生成
     - 🔊 **TTS音频生成** (新功能!)
+    - 🎬 **演示视频生成** (新功能!)
     - 📋 完整的错误处理和日志
     
-    **使用方法**: 上传PDF论文文件，配置API密钥，系统将自动生成专业的演示文稿PDF和语音解说。
+    **使用方法**: 上传PDF论文文件，配置API密钥，系统将自动生成专业的演示文稿PDF、语音解说和视频。
     """)
     
     # 侧边栏配置
@@ -117,6 +118,53 @@ def main():
             tts_voice = "en-US-AriaNeural" 
             speech_rate = "+0%"
         
+        # 🎬 视频生成配置
+        st.subheader("🎬 视频生成设置")
+        generate_video = st.checkbox(
+            "生成演示视频", 
+            value=False,
+            help="自动生成完整的演示视频（包含幻灯片和音频）"
+        )
+        
+        if generate_video:
+            st.info("📋 视频设置（默认720p@30fps）")
+            # 注释的高级选项，方便以后扩展
+            """
+            video_quality = st.selectbox(
+                "视频质量",
+                ["720p", "1080p", "4K"],
+                index=0,
+                help="选择视频分辨率"
+            )
+            
+            video_fps = st.selectbox(
+                "帧率",
+                [24, 30, 60],
+                index=1,
+                help="选择视频帧率"
+            )
+            """
+            
+            slide_duration = st.slider(
+                "每张幻灯片时长（秒）",
+                min_value=15.0,
+                max_value=60.0,
+                value=30.0,
+                step=5.0,
+                help="没有音频时的默认显示时长"
+            )
+            
+            include_transitions = st.checkbox(
+                "包含过渡效果", 
+                value=True,
+                help="在幻灯片间添加平滑过渡效果"
+            )
+        else:
+            # video_quality = "720p"
+            # video_fps = 30
+            slide_duration = 30.0
+            include_transitions = True
+        
         show_debug = st.checkbox("显示调试信息", help="显示详细的处理过程信息")
         
         st.markdown("---")
@@ -134,7 +182,8 @@ def main():
         4. 🔧 LaTeX自动编译
         5. 🎤 演讲稿生成
         6. 🔊 TTS音频生成 (可选)
-        7. 📥 结果文件下载
+        7. 🎬 演示视频生成 (可选)
+        8. 📥 结果文件下载
         """)
     
     # 主要功能区域
@@ -174,7 +223,8 @@ def main():
                     process_uploaded_file(
                         uploaded_file, max_slides, optimize_content, 
                         compile_latex, generate_script, generate_audio,
-                        tts_engine, tts_voice, speech_rate, show_debug
+                        tts_engine, tts_voice, speech_rate, generate_video,
+                        slide_duration, include_transitions, show_debug
                     )
     
     with col2:
@@ -218,13 +268,28 @@ def check_system_status():
                 
         except Exception as tts_error:
             st.warning(f"⚠️ TTS引擎检查失败: {str(tts_error)}")
+        
+        # 🎬 检查视频生成器状态
+        try:
+            from src.multimedia.video_generator import VideoGenerator
+            video_gen = VideoGenerator()
+            video_validation = video_gen.validate_environment()
+            
+            if video_validation.get('ffmpeg_available', False):
+                st.success("✅ 视频生成器可用")
+            else:
+                st.warning("⚠️ FFmpeg未找到，视频生成不可用")
+                
+        except Exception as video_error:
+            st.warning(f"⚠️ 视频生成器检查失败: {str(video_error)}")
             
     except Exception as e:
         st.error(f"❌ 系统检查失败: {str(e)}")
 
 def process_uploaded_file(uploaded_file, max_slides: int, optimize_content: bool, 
                          compile_latex: bool, generate_script: bool, generate_audio: bool,
-                         tts_engine: str, tts_voice: str, speech_rate: str, show_debug: bool):
+                         tts_engine: str, tts_voice: str, speech_rate: str, generate_video: bool,
+                         slide_duration: float, include_transitions: bool, show_debug: bool):
     """处理上传的文件"""
     with st.spinner("正在处理论文..."):
         try:
@@ -237,7 +302,8 @@ def process_uploaded_file(uploaded_file, max_slides: int, optimize_content: bool
             result = process_pdf_enhanced(
                 temp_path, max_slides, optimize_content, 
                 compile_latex, generate_script, generate_audio,
-                tts_engine, tts_voice, speech_rate, show_debug
+                tts_engine, tts_voice, speech_rate, generate_video,
+                slide_duration, include_transitions, show_debug
             )
             
             # 清理临时文件
@@ -258,7 +324,7 @@ def test_paper_1():
     paper_path = "examples/attention_is_all_you_need.pdf"
     if os.path.exists(paper_path):
         with st.spinner("正在处理测试论文1..."):
-            result = process_pdf_enhanced(paper_path, 15, True, True, True, False, "edge", "en-US-AriaNeural", "+0%", True)
+            result = process_pdf_enhanced(paper_path, 10, True, True, True, False, "edge", "en-US-AriaNeural", "+0%", False, 30.0, True, True)
             if result and result.get('success', False):
                 st.session_state['processing_result'] = result
                 st.rerun()
@@ -269,10 +335,10 @@ def test_paper_1():
 
 def test_paper_2():
     """测试论文2：AI-Human Research"""
-    paper_path = "examples/AI-Empowered_Human_Research_Integrating_Brain_Science_and_Social_Sciences_Insights.pdf"
+    paper_path = "examples/AI-Empowered.pdf"
     if os.path.exists(paper_path):
         with st.spinner("正在处理测试论文2..."):
-            result = process_pdf_enhanced(paper_path, 15, True, True, True, False, "edge", "en-US-AriaNeural", "+0%", True)
+            result = process_pdf_enhanced(paper_path, 10, True, True, True, False, "edge", "en-US-AriaNeural", "+0%", False, 30.0, True, True)
             if result and result.get('success', False):
                 st.session_state['processing_result'] = result
                 st.rerun()
@@ -283,7 +349,8 @@ def test_paper_2():
 
 def process_pdf_enhanced(file_path: str, max_slides: int, optimize_content: bool,
                         compile_latex: bool, generate_script: bool, generate_audio: bool,
-                        tts_engine: str, tts_voice: str, speech_rate: str, show_debug: bool) -> dict:
+                        tts_engine: str, tts_voice: str, speech_rate: str, generate_video: bool,
+                        slide_duration: float, include_transitions: bool, show_debug: bool) -> dict:
     """
     增强版PDF处理 - 完整端到端流程
     
@@ -297,6 +364,9 @@ def process_pdf_enhanced(file_path: str, max_slides: int, optimize_content: bool
         tts_engine: TTS引擎选择
         tts_voice: TTS语音选择
         speech_rate: 语音播放速度
+        generate_video: 是否生成演示视频
+        slide_duration: 每张幻灯片时长（无音频时）
+        include_transitions: 是否包含过渡效果
         show_debug: 是否显示调试信息
         
     Returns:
@@ -307,11 +377,14 @@ def process_pdf_enhanced(file_path: str, max_slides: int, optimize_content: bool
     try:
         # 动态导入所需模块
         from src.parsers.pdf_parser import PDFParser
-        from src.generators.enhanced_beamer_generator import EnhancedBeamerGenerator
+        from src.orchestrators.presentation_orchestrator import (
+            PresentationOrchestrator, 
+            PresentationGenerationConfig
+        )
         
         # 初始化组件
         parser = PDFParser()
-        generator = EnhancedBeamerGenerator()
+        orchestrator = PresentationOrchestrator()
         
         # 步骤1: 解析PDF
         if show_debug:
@@ -326,70 +399,99 @@ def process_pdf_enhanced(file_path: str, max_slides: int, optimize_content: bool
             st.write(f"   - 图片数量: {len(pdf_content.figures)} 个")
             st.write(f"   - 表格数量: {len(pdf_content.tables)} 个")
         
-        # 步骤2: 生成演示文稿
+        # 步骤2: 生成完整的多媒体演示
         if show_debug:
-            st.write("🎯 **步骤2**: 正在生成演示文稿...")
+            st.write("🎯 **步骤2**: 正在生成完整的多媒体演示...")
             if optimize_content:
                 st.write("   - 启用LLM内容优化")
             if compile_latex:
                 st.write("   - 启用自动LaTeX编译")
+            if generate_script:
+                st.write("   - 启用演讲稿生成")
             if generate_audio:
                 st.write(f"   - 启用TTS音频生成 ({tts_engine}引擎)")
+            if generate_video:
+                st.write(f"   - 启用视频生成 (每张幻灯片{slide_duration}秒)")
         
-        # 使用增强型生成器
-        result = generator.generate_presentation(
-            pdf_content=pdf_content,
+        # 创建生成配置
+        config = PresentationGenerationConfig(
             max_slides=max_slides,
+            output_dir="./output",
             optimize_content=optimize_content,
             compile_latex=compile_latex,
-            generate_audio=generate_audio,  # 🆕 新增参数
-            output_dir="./output"
+            generate_script=generate_script,
+            generate_audio=generate_audio,
+            generate_video=generate_video,
+            tts_engine=tts_engine,
+            include_transitions=include_transitions
+        )
+        
+        # 使用演示协调器生成完整的多媒体演示
+        result = orchestrator.generate_complete_presentation(
+            pdf_content=pdf_content,
+            config=config
         )
         
         if show_debug:
             st.write(f"✅ 生成完成")
-            st.write(f"   - 生成时间: {result.generation_time:.2f}秒")
-            st.write(f"   - LaTeX代码: {len(result.latex_code):,} 字符")
-            st.write(f"   - 幻灯片数量: {len(result.slides)} 张")
-            st.write(f"   - LLM优化: {'已应用' if result.optimization_applied else '未应用'}")
+            st.write(f"   - 总生成时间: {result.total_generation_time:.2f}秒")
             
-            if result.compile_result:
-                if result.compile_result.success:
-                    st.write(f"   - PDF编译: ✅ 成功 ({result.compile_result.compile_time:.2f}秒)")
+            # Beamer结果
+            if result.beamer_result:
+                beamer_result = result.beamer_result
+                st.write(f"   - LaTeX代码: {len(beamer_result.latex_code):,} 字符")
+                st.write(f"   - 幻灯片数量: {len(beamer_result.slides)} 张")
+                st.write(f"   - LLM优化: {'已应用' if beamer_result.optimization_applied else '未应用'}")
+                
+                if beamer_result.compile_result:
+                    if beamer_result.compile_result.success:
+                        st.write(f"   - PDF编译: ✅ 成功 ({beamer_result.compile_result.compile_time:.2f}秒)")
+                    else:
+                        st.write(f"   - PDF编译: ❌ 失败")
+            
+            # 演讲稿结果
+            if result.script_result:
+                script_result = result.script_result
+                if script_result.success:
+                    st.write(f"   - 演讲稿生成: ✅ 成功 ({len(script_result.segments)}个片段, {script_result.total_estimated_duration:.1f}秒)")
                 else:
-                    st.write(f"   - PDF编译: ❌ 失败")
+                    st.write(f"   - 演讲稿生成: ❌ 失败")
             
             # 🆕 显示音频生成结果
-            if hasattr(result, 'audio_result') and result.audio_result:
+            if result.audio_result:
                 audio_result = result.audio_result
-                if audio_result.audio_file:
+                if audio_result.success and audio_result.audio_file:
                     st.write(f"   - TTS音频: ✅ 成功 ({audio_result.total_duration:.1f}秒, 用时{audio_result.generation_time:.1f}秒)")
                     st.write(f"   - 使用引擎: {audio_result.engine_used}")
                 else:
                     st.write(f"   - TTS音频: ❌ 失败")
             elif generate_audio:
                 st.write(f"   - TTS音频: ❌ 生成失败或未启用")
-        
-        # 步骤3: 生成演讲稿
-        script_content = ""
-        if generate_script:
-            if show_debug:
-                st.write("🎤 **步骤3**: 正在生成演讲稿...")
             
-            try:
-                script_list = generator.generate_presentation_script(result.slides)
-                script_content = "\n\n".join([
-                    f"=== 幻灯片 {i+1}: {slide.get('title', '无标题')} ===\n{slide.get('script', '')}"
-                    for i, slide in enumerate(script_list)
-                ])
-                
-                if show_debug:
-                    st.write(f"✅ 演讲稿生成完成 ({len(script_content):,} 字符)")
-                    
-            except Exception as e:
-                if show_debug:
-                    st.write(f"❌ 演讲稿生成失败: {str(e)}")
-                script_content = "演讲稿生成失败"
+            # 🎬 显示视频生成结果
+            if result.video_result:
+                video_result = result.video_result
+                if video_result.success and video_result.video_path:
+                    st.write(f"   - 演示视频: ✅ 成功 ({video_result.duration:.1f}秒, {video_result.file_size/1024/1024:.1f}MB)")
+                    st.write(f"   - 分辨率: {video_result.resolution}, 同步精度: {video_result.sync_accuracy_ms:.1f}ms")
+                else:
+                    st.write(f"   - 演示视频: ❌ 失败: {video_result.error_message if video_result else '未知错误'}")
+            elif generate_video:
+                st.write(f"   - 演示视频: ❌ 生成失败或未启用")
+            
+            # 警告信息
+            if result.warnings:
+                st.write("⚠️ 警告信息:")
+                for warning in result.warnings:
+                    st.write(f"   - {warning}")
+        
+        # 提取演讲稿内容（如果有）
+        script_content = ""
+        if result.script_result and result.script_result.success:
+            script_content = "\n\n".join([
+                f"=== 幻灯片 {segment.slide_index + 1}: {segment.slide_title} ===\n{segment.script}"
+                for segment in result.script_result.segments
+            ])
         
         # 处理完成
         total_time = time.time() - start_time
@@ -399,29 +501,31 @@ def process_pdf_enhanced(file_path: str, max_slides: int, optimize_content: bool
         
         # 准备返回结果
         processing_result = {
-            'success': True,
+            'success': result.success,
             'title': pdf_content.title,
             'abstract': pdf_content.abstract,
             'sections': pdf_content.sections,
             'sections_count': len(pdf_content.sections),
             'page_count': pdf_content.metadata.get('page_count', 'N/A'),
-            'slides_count': len(result.slides),
-            'latex_code': result.latex_code,
+            'slides_count': len(result.beamer_result.slides) if result.beamer_result else 0,
+            'latex_code': result.beamer_result.latex_code if result.beamer_result else "",
             'script_content': script_content,
-            'generation_time': result.generation_time,
-            'total_time': total_time,
-            'optimization_applied': result.optimization_applied,
+            'generation_time': result.beamer_result.generation_time if result.beamer_result else 0,
+            'total_time': result.total_generation_time,
+            'optimization_applied': result.beamer_result.optimization_applied if result.beamer_result else False,
             'warnings': result.warnings,
-            'compile_result': result.compile_result,
-            'audio_result': getattr(result, 'audio_result', None),  # 🆕 添加音频结果
+            'compile_result': result.beamer_result.compile_result if result.beamer_result else None,
+            'audio_result': result.audio_result,  # 🆕 添加音频结果
+            'video_result': result.video_result,  # 🎬 添加视频结果
+            'script_result': result.script_result,  # 🆕 添加演讲稿结果
             'slides_info': [
                 {
                     'title': slide.title,
                     'content_preview': slide.content[:100] + "..." if len(slide.content) > 100 else slide.content,
                     'slide_type': slide.slide_type
                 }
-                for slide in result.slides
-            ]
+                for slide in result.beamer_result.slides
+            ] if result.beamer_result else []
         }
         
         return processing_result
@@ -528,6 +632,53 @@ def display_results(result: dict, show_debug: bool):
                     for warning in audio_result.warnings:
                         st.text(f"   • {warning}")
     
+    # 🎬 显示视频生成结果
+    if result.get('video_result'):
+        video_result = result['video_result']
+        with st.expander("🎬 演示视频生成结果"):
+            if video_result.success and video_result.video_path and os.path.exists(video_result.video_path):
+                st.success(f"✅ 视频生成成功")
+                col_video1, col_video2 = st.columns(2)
+                
+                with col_video1:
+                    st.info(f"🎬 总时长: {video_result.duration:.1f}秒")
+                    st.info(f"📏 分辨率: {video_result.resolution}")
+                    st.info(f"📄 幻灯片数: {video_result.total_slides}张")
+                
+                with col_video2:
+                    st.info(f"📁 文件大小: {video_result.file_size/1024/1024:.1f}MB")
+                    st.info(f"⏱️ 生成用时: {video_result.generation_time:.1f}秒")
+                    st.info(f"🎯 同步精度: {video_result.sync_accuracy_ms:.1f}ms")
+                
+                # 视频预览
+                st.subheader("🎬 视频预览")
+                try:
+                    with open(video_result.video_path, 'rb') as video_file:
+                        video_bytes = video_file.read()
+                        st.video(video_bytes)
+                except Exception as e:
+                    st.error(f"视频预览失败: {e}")
+                
+                # 视频详情
+                if hasattr(video_result, 'processing_steps') and video_result.processing_steps:
+                    st.subheader("📋 生成步骤详情")
+                    for step_name, step_info in video_result.processing_steps.items():
+                        st.text(f"• {step_name}: {step_info}")
+                        
+                if video_result.warnings:
+                    st.warning("⚠️ 警告信息:")
+                    for warning in video_result.warnings:
+                        st.text(f"   • {warning}")
+                        
+            else:
+                st.error("❌ 视频生成失败")
+                if video_result and video_result.error_message:
+                    st.error(f"错误信息: {video_result.error_message}")
+                if video_result and video_result.warnings:
+                    st.warning("警告信息:")
+                    for warning in video_result.warnings:
+                        st.text(f"   • {warning}")
+    
     # 显示警告信息
     if result.get('warnings'):
         with st.expander("⚠️ 警告信息"):
@@ -537,7 +688,12 @@ def display_results(result: dict, show_debug: bool):
     # 下载区域
     st.subheader("📥 下载结果")
     
-    col_download1, col_download2, col_download3, col_download4 = st.columns(4)
+    # 根据是否有视频结果决定列数
+    has_video = result.get('video_result') and result['video_result'].success and result['video_result'].video_path
+    if has_video:
+        col_download1, col_download2, col_download3, col_download4, col_download5 = st.columns(5)
+    else:
+        col_download1, col_download2, col_download3, col_download4 = st.columns(4)
     
     with col_download1:
         if result.get('latex_code'):
@@ -585,6 +741,18 @@ def display_results(result: dict, show_debug: bool):
                     file_name="presentation_audio.mp3",
                     mime="audio/mp3"
                 )
+    
+    # 🎬 视频下载（如果生成成功且有第5列）
+    if has_video:
+        with col_download5:
+            if os.path.exists(result['video_result'].video_path):
+                with open(result['video_result'].video_path, 'rb') as video_file:
+                    st.download_button(
+                        label="🎬 下载视频文件",
+                        data=video_file.read(),
+                        file_name="presentation_video.mp4",
+                        mime="video/mp4"
+                    )
     
     # 调试信息
     if show_debug:
@@ -647,6 +815,7 @@ def show_footer():
         - ✅ 自动LaTeX编译
         - ✅ 演讲稿自动生成
         - 🆕 **TTS音频生成**
+        - 🆕 **演示视频生成**
         - 🆕 **多引擎支持**
         - ✅ 完整错误处理
         - ✅ 实时进度显示
@@ -661,6 +830,7 @@ def show_footer():
         - 🎨 智能内容优化
         - 🔊 **Edge-TTS高质量语音**
         - 🎵 **音频处理与优化**
+        - 🎬 **FFmpeg视频编码**
         - 📋 模块化架构设计
         """)
     
@@ -668,7 +838,7 @@ def show_footer():
         st.markdown("### 🔄 下一步计划")
         st.markdown("""
         - ✅ **TTS音频生成** (已完成)
-        - 🎬 视频自动合成
+        - ✅ **演示视频生成** (已完成)
         - 🎨 学术海报生成
         - 📝 Word文档支持
         - 🌐 在线部署
