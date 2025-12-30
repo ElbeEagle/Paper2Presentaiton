@@ -1,5 +1,5 @@
 """
-Paper2Meeting Streamlit界面 - 升级版
+Paper2Presentation Streamlit界面 - 升级版
 集成完整的端到端流程：PDF解析→LLM分析→Beamer生成→LaTeX编译
 """
 
@@ -12,7 +12,7 @@ from typing import Optional, Dict, Any
 
 # 设置页面配置
 st.set_page_config(
-    page_title="Paper2Meeting v0.3.2",
+    page_title="Paper2Presentation v0.3.2",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -20,21 +20,19 @@ st.set_page_config(
 
 def main():
     """主界面"""
-    st.title("📊 Paper2Meeting v0.3.2")
-    st.subheader("学术论文到会议展示素材自动生成系统 - 多媒体版")
+    st.title("📊 Paper2Presentation v0.3.2")
+    st.subheader("学术论文到会议展示素材自动生成系统")
     
     st.markdown("""
     ### 🎯 功能概述
     
-    **Paper2Meeting v0.3.2** 完整端到端多媒体系统，现在支持：
-    - 📄 PDF论文智能解析
+    **Paper2Presentation v0.3.2** 完整端到端多媒体系统，现在支持：
+    - 📄 论文PDF文档智能解析
     - 🤖 LLM内容分析优化 (通义千问)
     - 📊 LaTeX Beamer幻灯片生成
-    - 🔧 自动LaTeX编译生成PDF
     - 🎤 演讲稿自动生成
-    - 🔊 **TTS音频生成** (新功能!)
+    - 🔊 **演讲音频生成** (新功能!)
     - 🎬 **演示视频生成** (新功能!)
-    - 📋 完整的错误处理和日志
     
     **使用方法**: 上传PDF论文文件，配置API密钥，系统将自动生成专业的演示文稿PDF、语音解说和视频。
     """)
@@ -758,7 +756,7 @@ def display_results(result: dict, show_debug: bool):
     if show_debug:
         with st.expander("🔍 调试信息"):
             debug_info = f"""
-=== Paper2Meeting 调试信息 ===
+=== Paper2Presentation 调试信息 ===
 
 处理统计:
 - 总处理时间: {result['total_time']:.2f}秒
